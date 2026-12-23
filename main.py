@@ -1,0 +1,213 @@
+"""Daily YouTube Short: topic -> script -> voice -> video -> upload."""
+import asyncio, json, math, os, random, re, subprocess, sys, tempfile
+from pathlib import Path
+
+import requests
+from PIL import Image, ImageDraw, ImageFont
+
+W, H, FPS = 1080, 1920, 30
+VOICE = os.getenv("VOICE", "en-US-AndrewNeural")
+MODELS = [os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), "gemini-3.5-flash-lite"]
+PRIVACY = os.getenv("PRIVACY") or "private"
+NICHE = os.getenv("NICHE", "surprising money, economy and history facts for a US audience")
+HISTORY = Path("history.json")
+UA = {"User-Agent": "shorts-bot/1.0 (personal project)"}
+FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
+
+
+def ask(prompt):
+    """Call Gemini and return parsed JSON."""
+    err = None
+    for model in MODELS:
+        r = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
+            json={"contents": [{"parts": [{"text": prompt}]}],
+                  "generationConfig": {"responseMimeType": "application/json"}},
+            timeout=120)
+        if r.ok:
+            return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+        err = f"{model}: {r.status_code} {r.text[:300]}"
+        print(err)
+    raise RuntimeError(err)
+
+
+def wiki(title):
+    r = requests.get("https://en.wikipedia.org/w/api.php", headers=UA, timeout=30, params={
+        "action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1,
+        "titles": title, "format": "json"})
+    r.raise_for_status()
+    return next(iter(r.json()["query"]["pages"].values())).get("extract", "")[:12000]
+
+
+def make_script(done):
+    topics = ask(f"Niche: {NICHE}. Suggest 8 specific English Wikipedia article titles "
+                 f"with a surprising story. Avoid: {done[-200:]}. Return a JSON list of strings.")
+    random.shuffle(topics)
+    for title in topics:
+        source = wiki(title)
+        if title in done or len(source) < 2000:
+            continue
+        s = ask(
+            "Write a 35-50 second YouTube Short narration using ONLY facts in SOURCE. "
+            "Start with a concrete hook, tell one story, end with why it matters to the viewer today. "
+            "Plain spoken English. 7-10 sentences, each under 18 words. No 'did you know'. "
+            'Return JSON: {"title": str (max 80 chars), "description": str, "tags": [str], '
+            '"scenes": [{"say": str, "big": str (a number or 1-3 word label from that sentence)}]}\n'
+            f"SOURCE ({title}):\n{source}")
+        check = ask('Fact-check. Is every claim in SCRIPT supported by SOURCE? Return JSON {"ok": bool, "problems": [str]}.\n'
+                    f"SCRIPT: {json.dumps(s)}\nSOURCE: {source}")
+        if check.get("ok") is True and s.get("scenes"):
+            s["topic"] = title
+            s["description"] += (f"\n\nSource: https://en.wikipedia.org/wiki/{title.replace(' ', '_')}"
+                                 " (CC BY-SA 4.0)\nNarration uses an AI voice. #Shorts")
+            return s
+        print("Rejected", title, check.get("problems"))
+    raise RuntimeError("No script passed the fact check; nothing uploaded.")
+
+
+def duration(path):
+    out = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                   "-of", "csv=p=0", str(path)])
+    return float(out)
+
+
+async def speak(scenes, tmp):
+    import edge_tts
+    files = []
+    for i, sc in enumerate(scenes):
+        f = tmp / f"{i}.mp3"
+        await edge_tts.Communicate(sc["say"], VOICE, rate="+5%").save(str(f))
+        files.append(f)
+    return files
+
+
+def font(size):
+    for f in FONTS:
+        if Path(f).exists():
+            return ImageFont.truetype(f, size)
+    return ImageFont.load_default(size)
+
+
+def wrap(d, text, f, width):
+    lines, line = [], ""
+    for word in text.split():
+        test = f"{line} {word}".strip()
+        if line and d.textlength(test, font=f) > width:
+            lines.append(line)
+            line = word
+        else:
+            line = test
+    return lines + [line]
+
+
+def fit(d, text, size, width, max_lines):
+    while True:
+        f = font(size)
+        lines = wrap(d, text, f, width)
+        if size <= 30 or (len(lines) <= max_lines and all(d.textlength(x, font=f) <= width for x in lines)):
+            return f, lines
+        size -= 6
+
+
+PALETTES = [((13, 17, 38), (255, 196, 0)), ((8, 40, 36), (80, 240, 170)),
+            ((40, 10, 30), (255, 110, 130)), ((10, 25, 50), (90, 200, 255))]
+
+
+def frame(scene, i, n, t, dur, total_t, total, pal):
+    bg, accent = pal
+    im = Image.new("RGB", (W, H), bg)
+    d = ImageDraw.Draw(im)
+    faint = tuple(int(b * .82 + a * .18) for b, a in zip(bg, accent))
+    for k in range(7):  # drifting rings
+        x = (k * 397 + total_t * (20 + k * 7)) % (W + 400) - 200
+        y = (k * 613) % H + math.sin(total_t + k) * 60
+        r = 60 + k * 25
+        d.ellipse([x - r, y - r, x + r, y + r], outline=faint, width=5)
+    ease = 1 - (1 - min(t / .35, 1)) ** 3
+    f, lines = fit(d, scene["big"].upper(), 190, 920, 3)
+    y = 600 - len(lines) * f.size * .55 + (1 - ease) * 120
+    for line in lines:
+        d.text((W / 2, y), line, font=f, fill=accent, anchor="ma")
+        y += f.size * 1.1
+    d.rounded_rectangle([W / 2 - 200 * ease, 900, W / 2 + 200 * ease, 914], 7, fill=accent)
+    # captions: highlight the word being spoken (timing estimated by word length)
+    words = scene["say"].split()
+    weights = [len(w) + 2 for w in words]
+    goal, acc, current = t / dur * sum(weights), 0, len(words) - 1
+    for k, wt in enumerate(weights):
+        acc += wt
+        if acc >= goal:
+            current = k
+            break
+    f, lines = fit(d, scene["say"], 72, 900, 5)
+    y, k = 1040, 0
+    for line in lines:
+        x = (W - d.textlength(line, font=f)) / 2
+        for word in line.split():
+            d.text((x, y), word, font=f, fill=accent if k == current else (255, 255, 255))
+            x += d.textlength(word + " ", font=f)
+            k += 1
+        y += f.size * 1.35
+    d.rectangle([0, 0, W * total_t / total, 14], fill=accent)
+    return im
+
+
+def render(scenes, audio, out, tmp):
+    lengths = [duration(a) for a in audio]
+    total, done, pal = sum(lengths), 0.0, random.choice(PALETTES)
+    # join narration
+    inputs = [x for a in audio for x in ("-i", str(a))]
+    joined = tmp / "voice.wav"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex",
+                    f"concat=n={len(audio)}:v=0:a=1", str(joined)], check=True)
+    enc = subprocess.Popen(
+        ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+         "-r", str(FPS), "-i", "-", "-i", str(joined), "-c:v", "libx264", "-preset", "veryfast",
+         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", str(out)],
+        stdin=subprocess.PIPE)
+    frames = 0
+    for i, (sc, dur) in enumerate(zip(scenes, lengths)):
+        end = round((done + dur) * FPS)
+        while frames < end:
+            now = frames / FPS
+            enc.stdin.write(frame(sc, i, len(scenes), max(now - done, 0), dur, now, total, pal).tobytes())
+            frames += 1
+        done += dur
+    enc.stdin.close()
+    if enc.wait():
+        raise RuntimeError("ffmpeg failed")
+
+
+def upload(path, s):
+    from google.oauth2.credentials import Credentials
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+    creds = Credentials(None, refresh_token=os.environ["YT_REFRESH_TOKEN"],
+                        client_id=os.environ["YT_CLIENT_ID"],
+                        client_secret=os.environ["YT_CLIENT_SECRET"],
+                        token_uri="https://oauth2.googleapis.com/token")
+    body = {"snippet": {"title": s["title"][:100], "description": s["description"][:4900],
+                        "tags": s.get("tags", [])[:10], "categoryId": "27"},
+            "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
+                       "containsSyntheticMedia": True}}
+    res = build("youtube", "v3", credentials=creds).videos().insert(
+        part="snippet,status", body=body,
+        media_body=MediaFileUpload(str(path), resumable=True)).execute()
+    print("Uploaded: https://youtu.be/" + res["id"], res["status"]["privacyStatus"])
+
+
+def main():
+    done = json.loads(HISTORY.read_text()) if HISTORY.exists() else []
+    s = make_script(done)
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t)
+        audio = asyncio.run(speak(s["scenes"], tmp))
+        out = tmp / "short.mp4"
+        render(s["scenes"], audio, out, tmp)
+        upload(out, s)
+    HISTORY.write_text(json.dumps(done + [s["topic"]], indent=1))
+
+
+if __name__ == "__main__":
+    main()
