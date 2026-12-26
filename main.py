@@ -21,16 +21,19 @@ def ask(prompt):
     for attempt, model in enumerate(MODELS * 3):
         if attempt >= len(MODELS):
             time.sleep(20)  # busy or rate-limited: wait, then retry
-        r = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
-            json={"contents": [{"parts": [{"text": prompt}]}],
-                  "generationConfig": {"responseMimeType": "application/json"}},
-            timeout=120)
-        if r.ok:
-            return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-        err = f"{model}: {r.status_code} {r.text[:300]}"
-        print(err)
+        try:
+            r = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
+                json={"contents": [{"parts": [{"text": prompt}]}],
+                      "generationConfig": {"responseMimeType": "application/json"}},
+                timeout=120)
+            if r.ok:
+                return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+            err = f"{model}: {r.status_code} {r.text[:300]}"
+        except (requests.RequestException, KeyError, IndexError, ValueError) as e:
+            err = f"{model}: {type(e).__name__}: {e}"
+        print(err, flush=True)
     raise RuntimeError(err)
 
 
