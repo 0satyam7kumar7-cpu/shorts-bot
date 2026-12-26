@@ -1,5 +1,5 @@
 """Daily YouTube Short: topic -> script -> voice -> video -> upload."""
-import asyncio, json, math, os, random, re, subprocess, sys, tempfile
+import asyncio, json, math, os, random, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import requests
@@ -11,14 +11,16 @@ MODELS = [os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), "gemini-3.5-flash-lite"
 PRIVACY = os.getenv("PRIVACY") or "private"
 NICHE = os.getenv("NICHE", "surprising money, economy and history facts for a US audience")
 HISTORY = Path("history.json")
-UA = {"User-Agent": "shorts-bot/1.0 (personal project)"}
+UA = {"User-Agent": "shorts-bot/1.0 (https://github.com/0satyam7kumar7-cpu/shorts-bot)"}
 FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
 
 
 def ask(prompt):
     """Call Gemini and return parsed JSON."""
     err = None
-    for model in MODELS:
+    for attempt, model in enumerate(MODELS * 3):
+        if attempt >= len(MODELS):
+            time.sleep(20)  # busy or rate-limited: wait, then retry
         r = requests.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
@@ -33,9 +35,15 @@ def ask(prompt):
 
 
 def wiki(title):
-    r = requests.get("https://en.wikipedia.org/w/api.php", headers=UA, timeout=30, params={
-        "action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1,
-        "titles": title, "format": "json"})
+    for attempt in range(4):
+        time.sleep(2)
+        r = requests.get("https://en.wikipedia.org/w/api.php", headers=UA, timeout=30, params={
+            "action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1,
+            "titles": title, "format": "json"})
+        if r.status_code != 429:
+            break
+        wait = r.headers.get("retry-after", "")
+        time.sleep(min(int(wait) if wait.isdigit() else 30 * (attempt + 1), 120))
     r.raise_for_status()
     return next(iter(r.json()["query"]["pages"].values())).get("extract", "")[:12000]
 
@@ -198,6 +206,10 @@ def upload(path, s):
 
 
 def main():
+    missing = [k for k in ("GEMINI_API_KEY", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN")
+               if not os.getenv(k)]
+    if missing:
+        sys.exit("Missing GitHub secrets: " + ", ".join(missing))
     done = json.loads(HISTORY.read_text()) if HISTORY.exists() else []
     s = make_script(done)
     with tempfile.TemporaryDirectory() as t:
