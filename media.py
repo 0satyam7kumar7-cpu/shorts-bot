@@ -6,9 +6,8 @@ import requests
 from PIL import Image
 
 SR = 44100
-STYLE = ("cinematic photorealistic digital painting, dramatic volumetric lighting, rich detail, "
-         "main subject centered, vertical composition, anonymous fictional people only, "
-         "no text, no letters, no logos. ")
+STYLE = ("bright colorful 3D render, original blocky toy characters in a voxel world, dynamic action pose, "
+         "cinematic lighting, main subject centered, no text, no letters, no logos. ")
 
 
 def images(scenes):
@@ -47,7 +46,7 @@ def dramatic_voice(scenes, tmp):
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=300,
                 json={"contents": [{"role": "user", "parts": [{"text": text, "speech_metadata": {
-                          "style": "gripping documentary storyteller: suspenseful, emotional, brisk pace"}}]}],
+                          "style": "lively, dramatic storyteller: surprised, suspenseful, fast pace, friendly"}}]}],
                       "generationConfig": {"responseModalities": ["AUDIO"],
                                            "speechConfig": {"voiceConfig": {"voice": voice}}}})
             r.raise_for_status()

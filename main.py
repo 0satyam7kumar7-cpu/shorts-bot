@@ -6,13 +6,19 @@ import requests
 from PIL import Image, ImageDraw, ImageFont
 
 import media
+import trends
 
 W, H, FPS = 1080, 1920, 30
 VOICE = os.getenv("VOICE", "en-US-AndrewNeural")
 MODELS = [os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), "gemini-3.5-flash-lite"]
 PRIVACY = os.getenv("PRIVACY") or "private"
-NICHE = os.getenv("NICHE", "surprising money, economy and history facts for a US audience")
+NICHE = os.getenv("NICHE", "mixed surprising facts: science, space, animals, technology, games, sport, history, money")
 HISTORY = Path("history.json")
+DAILY = Path("daily.json")
+MODE = os.getenv("MODE") or "daily"
+MAX_PER_DAY = int(os.getenv("MAX_PER_DAY") or 3)
+SAFE = ("Family-friendly only. Never politics, elections, war, disasters, accidents, crime, deaths, health "
+        "scares, gambling, adult themes, or stories centred on a real living person.")
 UA = {"User-Agent": "shorts-bot/1.0 (https://github.com/0satyam7kumar7-cpu/shorts-bot)"}
 FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
 
@@ -54,18 +60,29 @@ def wiki(title):
 
 
 def make_script(done):
-    topics = ask(f"Niche: {NICHE}. Suggest 8 specific English Wikipedia article titles "
-                 f"with a surprising story. Avoid: {done[-200:]}. Return a JSON list of strings.")
-    random.shuffle(topics)
+    feed = trends.trending(UA)
+    topics = []
+    if feed:
+        topics = ask(f"TRENDING TODAY:\n{chr(10).join(feed)}\n\nPick up to 5 that would make a fun, surprising fact "
+                     f"video for a general audience. {SAFE} For each give the exact English Wikipedia article "
+                     f"title about the subject. Skip these already used: {done[-200:]}. "
+                     "Return a JSON list of strings, best first; [] if none are suitable.")
+    print("Trending picks:", topics, flush=True)
+    if MODE != "trend":  # the 7 PM video always goes out, so add evergreen ideas as backup
+        extra = ask(f"Niche: {NICHE}. Suggest 6 specific English Wikipedia article titles with a surprising "
+                    f"story. {SAFE} Avoid: {done[-200:]}. Return a JSON list of strings.")
+        random.shuffle(extra)
+        topics += extra
     for title in topics:
         source = wiki(title)
         if title in done or len(source) < 2000:
             continue
         s = ask(
-            "Write a 35-50 second YouTube Short narration using ONLY facts in SOURCE. "
-            "Start with a concrete hook, tell one story, end with why it matters to the viewer today. "
-            "Plain spoken English. 7-10 sentences, each under 18 words. No 'did you know'. "
-            'Return JSON: {"title": str (max 80 chars), "description": str, "tags": [str], '
+            "Write a 25-35 second YouTube Short narration using ONLY facts in SOURCE. "
+            "Sentence 1 is a shocking but true claim, under 10 words, with no date or year. Dates come later, if at all. "
+            "Tell one story. The last sentence should lead naturally back into sentence 1 so the video loops. "
+            "Simple English a 12-year-old understands. 6-7 sentences, at most 75 words in total. No 'did you know'. " + SAFE + " "
+            'Return JSON: {"title": str (max 80 chars), "for_kids": bool (true if the subject or style is mainly aimed at children under 13), "description": str, "tags": [str], '
             '"scenes": [{"say": str, "big": str (a number or 1-3 word label from that sentence), "image": str (a vivid description of the exact action in that sentence: who, what they are doing, place, era, lighting; never name or depict a real identifiable person; no text in the picture)}]}\n'
             f"SOURCE ({title}):\n{source}")
         check = ask('Fact-check. Is every claim in SCRIPT supported by SOURCE? Return JSON {"ok": bool, "problems": [str]}.\n'
@@ -76,6 +93,8 @@ def make_script(done):
                                  " (CC BY-SA 4.0)\nAI voice; pictures are AI-generated illustrations, not real footage. #Shorts")
             return s
         print("Rejected", title, check.get("problems"))
+    if MODE == "trend":
+        return None
     raise RuntimeError("No script passed the fact check; nothing uploaded.")
 
 
@@ -185,6 +204,22 @@ def frame(scene, i, n, t, dur, total_t, total, pal):
     return im
 
 
+def presenter(d, t, accent):
+    """Our own blocky mascot: bobs, blinks, waves and talks."""
+    x, y = 60, 1600 + math.sin(t * 5) * 14
+    dark = (20, 20, 30)
+    d.line([x + 100, y, x + 100, y - 45], fill=dark, width=10)
+    d.ellipse([x + 82, y - 75, x + 118, y - 39], fill=accent, outline=dark, width=6)
+    wave_y = y + 110 + math.sin(t * 8) * 45
+    d.line([x + 190, y + 150, x + 260, wave_y], fill=accent, width=38)
+    d.rounded_rectangle([x, y, x + 200, y + 180], 34, fill=accent, outline=dark, width=10)
+    eye = 6 if t % 3 < .15 else 40
+    for ex in (x + 45, x + 120):
+        d.rounded_rectangle([ex, y + 55 - eye / 2, ex + 35, y + 55 + eye / 2], 3, fill=dark)
+    mouth = 8 + abs(math.sin(t * 13)) * 34
+    d.rounded_rectangle([x + 60, y + 115, x + 140, y + 115 + mouth], 4, fill=dark)
+
+
 def shot(art, scene, t, dur, total_t, total, accent, index):
     """Moving camera over the scene picture: two shots per scene, plus captions."""
     half = dur / 2
@@ -225,6 +260,7 @@ def shot(art, scene, t, dur, total_t, total, accent, index):
             x += d.textlength(word + " ", font=f)
             n += 1
         y += f.size * 1.25
+    presenter(d, total_t, accent)
     d.rectangle([0, 0, W * total_t / total, 14], fill=accent)
     return im
 
@@ -273,7 +309,7 @@ def upload(path, s):
                         token_uri="https://oauth2.googleapis.com/token")
     body = {"snippet": {"title": s["title"][:100], "description": s["description"][:4900],
                         "tags": s.get("tags", [])[:10], "categoryId": "27"},
-            "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False,
+            "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": bool(s.get("for_kids")),
                        "containsSyntheticMedia": True}}
     res = build("youtube", "v3", credentials=creds).videos().insert(
         part="snippet,status", body=body,
@@ -287,7 +323,16 @@ def main():
     if missing:
         sys.exit("Missing GitHub secrets: " + ", ".join(missing))
     done = json.loads(HISTORY.read_text()) if HISTORY.exists() else []
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    count = json.loads(DAILY.read_text()) if DAILY.exists() else {}
+    made = count.get(today, 0)
+    if MODE == "trend" and made >= MAX_PER_DAY - 1:  # keep one slot for 7 PM
+        print("Enough videos for today")
+        return
     s = make_script(done)
+    if not s:
+        print("No suitable trend right now")
+        return
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
         audio = media.dramatic_voice(s["scenes"], tmp) or asyncio.run(speak(s["scenes"], tmp))
@@ -295,6 +340,7 @@ def main():
         render(s["scenes"], audio, out, tmp, media.images(s["scenes"]))
         upload(out, s)
     HISTORY.write_text(json.dumps(done + [s["topic"]], indent=1))
+    DAILY.write_text(json.dumps({today: made + 1}))
 
 
 if __name__ == "__main__":

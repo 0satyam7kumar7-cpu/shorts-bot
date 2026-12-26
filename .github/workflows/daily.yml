@@ -2,7 +2,10 @@ name: Daily Short
 on:
   schedule:
     - cron: "30 13 * * *"   # 13:30 UTC = 7:00 PM IST
+    - cron: "17 */3 * * *"   # trend check every 3 hours
   workflow_dispatch:
+concurrency:
+  group: shorts
 permissions:
   contents: write
 jobs:
@@ -23,11 +26,13 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           PRIVACY: ${{ vars.PRIVACY }}
+          MODE: ${{ github.event.schedule == '17 */3 * * *' && 'trend' || 'daily' }}
+          MAX_PER_DAY: ${{ vars.MAX_PER_DAY }}
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       - name: Remember used topics
         run: |
           git config user.name bot
           git config user.email bot@users.noreply.github.com
-          git add history.json
-          git commit -m "Add topic" && git push
+          if [ -f daily.json ]; then git add history.json daily.json; else git add history.json; fi
+          git diff --cached --quiet || { git commit -m "Add topic" && git pull --rebase && git push; }
