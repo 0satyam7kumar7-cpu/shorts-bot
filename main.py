@@ -5,6 +5,8 @@ from pathlib import Path
 import requests
 from PIL import Image, ImageDraw, ImageFont
 
+import media
+
 W, H, FPS = 1080, 1920, 30
 VOICE = os.getenv("VOICE", "en-US-AndrewNeural")
 MODELS = [os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), "gemini-3.5-flash-lite"]
@@ -64,14 +66,14 @@ def make_script(done):
             "Start with a concrete hook, tell one story, end with why it matters to the viewer today. "
             "Plain spoken English. 7-10 sentences, each under 18 words. No 'did you know'. "
             'Return JSON: {"title": str (max 80 chars), "description": str, "tags": [str], '
-            '"scenes": [{"say": str, "big": str (a number or 1-3 word label from that sentence)}]}\n'
+            '"scenes": [{"say": str, "big": str (a number or 1-3 word label from that sentence), "image": str (a vivid description of the exact action in that sentence: who, what they are doing, place, era, lighting; never name or depict a real identifiable person; no text in the picture)}]}\n'
             f"SOURCE ({title}):\n{source}")
         check = ask('Fact-check. Is every claim in SCRIPT supported by SOURCE? Return JSON {"ok": bool, "problems": [str]}.\n'
-                    f"SCRIPT: {json.dumps(s)}\nSOURCE: {source}")
+                    f"SCRIPT: {json.dumps([s.get('title')] + [x.get('say') for x in s.get('scenes', [])])}\nSOURCE: {source}")
         if check.get("ok") is True and s.get("scenes"):
             s["topic"] = title
             s["description"] += (f"\n\nSource: https://en.wikipedia.org/wiki/{title.replace(' ', '_')}"
-                                 " (CC BY-SA 4.0)\nNarration uses an AI voice. #Shorts")
+                                 " (CC BY-SA 4.0)\nAI voice; pictures are AI-generated illustrations, not real footage. #Shorts")
             return s
         print("Rejected", title, check.get("problems"))
     raise RuntimeError("No script passed the fact check; nothing uploaded.")
@@ -183,7 +185,51 @@ def frame(scene, i, n, t, dur, total_t, total, pal):
     return im
 
 
-def render(scenes, audio, out, tmp):
+def shot(art, scene, t, dur, total_t, total, accent, index):
+    """Moving camera over the scene picture: two shots per scene, plus captions."""
+    half = dur / 2
+    second = t >= half
+    k = min((t - half if second else t) / half, 1)
+    zoom = 1.32 - .1 * k if second else 1.02 + .12 * k
+    height = art.height / zoom
+    width = height * W / H
+    drift = (k - .5) * (art.width - width) * .5 * (1 if (index + second) % 2 else -1)
+    cx = art.width / 2 + drift
+    cy = art.height * (.45 if second else .5)
+    cy = min(max(cy, height / 2), art.height - height / 2)
+    im = art.resize((W, H), Image.BILINEAR, box=(cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2))
+    if t < .12:  # flash on each cut
+        im = Image.blend(im, Image.new("RGB", (W, H), (255, 255, 255)), (.12 - t) * 4)
+    d = ImageDraw.Draw(im)
+    if index == 0:
+        f, lines = fit(d, scene["big"].upper(), 150, 940, 2)
+        for n, line in enumerate(lines):
+            d.text((W / 2, 260 + n * f.size * 1.1), line, font=f, fill=accent, anchor="ma",
+                   stroke_width=10, stroke_fill=(0, 0, 0))
+    words = scene["say"].upper().split()
+    weights = [len(w) + 2 for w in words]
+    goal, acc, current = t / dur * sum(weights), 0, len(words) - 1
+    for n, wt in enumerate(weights):
+        acc += wt
+        if acc >= goal:
+            current = n
+            break
+    start = current // 3 * 3  # show three words at a time
+    f, lines = fit(d, " ".join(words[start:start + 3]), 96, 920, 2)
+    y, n = 1300, start
+    for line in lines:
+        x = (W - d.textlength(line, font=f)) / 2
+        for word in line.split():
+            d.text((x, y), word, font=f, fill=accent if n == current else (255, 255, 255),
+                   stroke_width=9, stroke_fill=(0, 0, 0))
+            x += d.textlength(word + " ", font=f)
+            n += 1
+        y += f.size * 1.25
+    d.rectangle([0, 0, W * total_t / total, 14], fill=accent)
+    return im
+
+
+def render(scenes, audio, out, tmp, art=None):
     lengths = [duration(a) for a in audio]
     total, done, pal = sum(lengths), 0.0, random.choice(PALETTES)
     # join narration
@@ -191,9 +237,12 @@ def render(scenes, audio, out, tmp):
     joined = tmp / "voice.wav"
     subprocess.run(["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex",
                     f"concat=n={len(audio)}:v=0:a=1", str(joined)], check=True)
+    mixed = tmp / "mix.wav"
+    media.soundtrack(joined, lengths, mixed)
+    art = [a.resize((2048, 2048), Image.LANCZOS) if a else None for a in (art or [None] * len(scenes))]
     enc = subprocess.Popen(
         ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
-         "-r", str(FPS), "-i", "-", "-i", str(joined), "-c:v", "libx264", "-preset", "veryfast",
+         "-r", str(FPS), "-i", "-", "-i", str(mixed), "-c:v", "libx264", "-preset", "veryfast",
          "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", str(out)],
         stdin=subprocess.PIPE)
     frames = 0
@@ -201,7 +250,12 @@ def render(scenes, audio, out, tmp):
         end = round((done + dur) * FPS)
         while frames < end:
             now = frames / FPS
-            enc.stdin.write(frame(sc, i, len(scenes), max(now - done, 0), dur, now, total, pal).tobytes())
+            t = max(now - done, 0)
+            if art[i]:
+                im = shot(art[i], sc, t, dur, now, total, pal[1], i)
+            else:
+                im = frame(sc, i, len(scenes), t, dur, now, total, pal)
+            enc.stdin.write(im.tobytes())
             frames += 1
         done += dur
     enc.stdin.close()
@@ -236,9 +290,9 @@ def main():
     s = make_script(done)
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
-        audio = asyncio.run(speak(s["scenes"], tmp))
+        audio = media.dramatic_voice(s["scenes"], tmp) or asyncio.run(speak(s["scenes"], tmp))
         out = tmp / "short.mp4"
-        render(s["scenes"], audio, out, tmp)
+        render(s["scenes"], audio, out, tmp, media.images(s["scenes"]))
         upload(out, s)
     HISTORY.write_text(json.dumps(done + [s["topic"]], indent=1))
 
