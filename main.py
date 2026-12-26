@@ -85,10 +85,29 @@ def duration(path):
 
 async def speak(scenes, tmp):
     import edge_tts
+    for attempt in range(3):
+        try:
+            files = []
+            for i, sc in enumerate(scenes):
+                f = tmp / f"{i}.mp3"
+                await edge_tts.Communicate(sc["say"], VOICE, rate="+5%").save(str(f))
+                files.append(f)
+            return files
+        except Exception as e:  # unofficial service: any failure is retried
+            print("edge-tts failed:", e, flush=True)
+            await asyncio.sleep(15 * (attempt + 1))
+    return speak_offline(scenes, tmp)
+
+
+def speak_offline(scenes, tmp):
+    """Backup voice (Piper) that runs on the GitHub machine itself."""
+    voice = "en_US-ljspeech-medium"
+    subprocess.run([sys.executable, "-m", "piper.download_voices", voice, "--data-dir", str(tmp)], check=True)
     files = []
     for i, sc in enumerate(scenes):
-        f = tmp / f"{i}.mp3"
-        await edge_tts.Communicate(sc["say"], VOICE, rate="+5%").save(str(f))
+        f = tmp / f"{i}.wav"
+        subprocess.run([sys.executable, "-m", "piper", "-m", voice, "--data-dir", str(tmp), "-f", str(f)],
+                       input=sc["say"], text=True, check=True)
         files.append(f)
     return files
 

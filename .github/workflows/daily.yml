@@ -15,7 +15,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
-      - run: pip install requests pillow edge-tts google-api-python-client google-auth
+      - run: pip install requests pillow edge-tts piper-tts google-api-python-client google-auth
       - run: python main.py
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
