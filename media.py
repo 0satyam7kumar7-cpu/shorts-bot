@@ -41,8 +41,8 @@ def images(scenes):
 
 def dramatic_voice(scenes, tmp):
     """Both characters in one Gemini TTS call, then cut at the pauses."""
-    styles = {"host": "excited, dramatic storyteller, fast pace",
-              "bolt": "curious, surprised little robot sidekick, playful"}
+    styles = {"host": "suspenseful Hindi storyteller: hushed build-up, then loud excitement, fast pace",
+              "bolt": "Hindi-speaking little robot sidekick: shocked, dramatic gasps, playful"}
     voices = {"host": os.getenv("TTS_VOICE") or "Puck", "bolt": os.getenv("BOLT_VOICE") or "Leda"}
     parts = [{"text": s["say"] + " <long pause>",
               "speech_metadata": {"speaker": s.get("who", "host"), "style": styles.get(s.get("who"), styles["host"])}}
@@ -100,7 +100,8 @@ def t_axis(seconds):
     return np.arange(int(seconds * SR)) / SR
 
 
-def soundtrack(voice, lengths, out, who):
+def soundtrack(voice, lengths, out, scenes):
+    who = [s.get("who", "host") for s in scenes]
     """Mix narration with music and effects generated here (no downloaded audio)."""
     raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(voice), "-f", "f32le",
                                    "-ac", "1", "-ar", str(SR), "-"])
@@ -161,6 +162,18 @@ def soundtrack(voice, lengths, out, who):
         if who[i + 1] == "bolt":
             add(at, pop)
     add(at, ding)
+    start = 0.0
+    tick = np.sin(2 * np.pi * 1600 * t_axis(.06)) * np.exp(-t_axis(.06) * 60) * .35
+    for scene, length in zip(scenes, lengths):
+        if scene.get("countdown"):
+            for k in range(3):
+                add(start + length * (.4 + .2 * k), tick)
+            rise = t_axis(length)
+            add(start, rng.standard_normal(len(rise)) * (rise / length) ** 3 * .09)
+        if scene.get("reveal"):
+            add(start, boom * 1.4)
+            add(start + .05, ding)
+        start += length
     for _ in range(260):  # applause at the end
         start = total - 1.6 + rng.random() * 1.5
         clap = rng.standard_normal(int(.012 * SR)) * np.exp(-t_axis(.012) * 350)

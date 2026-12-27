@@ -43,7 +43,7 @@ def character(d, x, y, color, t, level, speaking, surprised=False, robot=False):
 
 def cast(d, t, level, who, reacting):
     character(d, 180, 1810, BOLT_COLOR, t, level, who == "bolt", reacting, robot=True)
-    character(d, 900, 1810, HOST_COLOR, t, level, who == "host")
+    character(d, 900, 1810, HOST_COLOR, t, level, who == "host", reacting and who == "host")
     if reacting:
         f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 120)
         d.text((330, 1400 + math.sin(t * 20) * 12), "?!", font=f, fill=(255, 255, 255),
