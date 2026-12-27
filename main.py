@@ -3,6 +3,8 @@ import asyncio, json, math, os, random, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import requests
+import numpy as np
+
 import media
 import trends
 from studio import render as studio
@@ -57,33 +59,44 @@ def wiki(title):
 
 
 PROPS = ("gpu chip phone coins rocket brain train burger robot army screen bulb globe clock chart mystery trophy "
-         "books tree car football bat heart server battery magnifier lock").split()
+         "books tree car football bat heart server battery magnifier lock laptop tv camera mic moneybag crown medal "
+         "cricket dog cat horse satellite planet drone bus airplane house pizza icecream apple headphones gamepad "
+         "windmill volcano pyramid bicycle fire water").split()
+ENVS = "city park stadium space lab classroom".split()
+CAMERAS = "drone push orbit track low top pull".split()
+MOVES = "talk wave point think cheer jump walk run".split()
 ACTIONS = "drop spin bounce grow shake fly".split()
+FIELDS = ("caption", "env", "camera", "who", "move", "prop", "prop2", "action", "label", "label2")
 
 
 def write(lang, topic, source):
     spoken = ("simple everyday Hindi in Devanagari script (Hinglish words welcome)" if lang == "hi"
               else "simple, casual English")
     s = ask(
-        f"Write a 30-40 second YouTube Short that tells one surprising fact or explains how something works, about {topic}, shown as a 3D cartoon "
-        f"on a workshop table. Use ONLY facts in SOURCE. {SAFE} "
-        "8-10 short lines, at most 85 words. Line 1 is a curious hook. Explain with everyday comparisons "
-        "(a CPU is one smart worker, a GPU is an army of small ones). The last line leads back to line 1. "
-        f"Each line is one shot. 'say' is spoken in {spoken}. 'caption', labels, title and description are English. "
-        f"For each shot choose the object that best SHOWS the line. prop and prop2 must come from: {', '.join(PROPS)}. "
-        "prop2 is optional, only to compare two things. 'army' means many workers, 'mystery' a question box. "
-        f"action is one of: {', '.join(ACTIONS)}. Use many different props. "
-        'Return JSON: {"title": str (max 80 chars), "for_kids": bool, "description": str, "tags": [str], "scenes": '
-        '[{"say": str, "caption": str, "key": str (one important word from caption), "prop": str, "prop2": str, '
-        '"action": str, "label": str (max 10 chars, may be empty), "label2": str}]}\n'
+        f"Write and direct a 45-60 second 3D cartoon YouTube Short about {topic}. Use ONLY facts in SOURCE. {SAFE} "
+        "Make it a gripping mini story: a hook question, rising curiosity, 2-3 surprising facts, a payoff, and a "
+        "last line that leads back to the start. 12-14 short lines, 110-135 words in total. "
+        f"Each line is one shot. 'say' is spoken in {spoken}. 'caption' is natural, correct English with "
+        "punctuation, matching the line, at most 12 words. Headline, labels, title and description are English. "
+        f"Direct every shot like a film: env from {ENVS} (keep the same place for 3-4 shots, use at least 3 places); "
+        f"camera from {CAMERAS} (shot 1 is 'drone', flying down from the sky; never the same twice in a row); "
+        "who is 'boy', 'girl' or '' (a character stands there explaining or reacting, in most shots); "
+        f"move from {MOVES}; prop from {PROPS} shows what the line is about; prop2 optional, only to compare; "
+        "'army' means many workers, 'mystery' a question box; vary the props. "
+        f"action from {ACTIONS}. "
+        'Return JSON: {"title": str (max 80 chars), "headline": str (max 6 words), "for_kids": bool, '
+        '"description": str, "tags": [str], "scenes": [{"say": str, "caption": str, "env": str, "camera": str, '
+        '"who": str, "move": str, "prop": str, "prop2": str, "action": str, "label": str (max 10 chars or empty), '
+        '"label2": str}]}\n'
         f"SOURCE ({topic}):\n{source}")
     for x in s.get("scenes", []):
-        x["who"] = "host"
+        x["who_says"] = x.get("who")  # character shown on screen
+        x["who"] = "host"             # one narrator voice
     return s
 
 
-def make_script(done, lang):
-    feed = trends.trending(UA, lang)
+def make_script(done, lang, subject=""):
+    feed = [] if subject else trends.trending(UA, lang)
     topics = []
     if feed:
         topics = ask(f"TRENDING NOW (youtube lines show popular styles; never copy them):\n{chr(10).join(feed)}\n\n"
@@ -92,7 +105,7 @@ def make_script(done, lang):
                      "Return a JSON list of strings, best first; [] if none are suitable.")
     print("Language:", lang, "Trending picks:", topics, flush=True)
     if MODE != "trend":
-        extra = ask(f"Niche: {NICHE}. Suggest 6 specific English Wikipedia article titles that would make a great how-it-works video. "
+        extra = ask(f"Niche: {subject or NICHE}. Suggest 6 specific English Wikipedia article titles that would make a great how-it-works video. "
                     f"{SAFE} Avoid: {done[-200:]}. Return a JSON list of strings.")
         random.shuffle(extra)
         topics += extra
@@ -155,7 +168,18 @@ def speak_offline(scenes, tmp, lang):
     return files
 
 
-def render(scenes, audio, out, tmp, theme):
+def mouth(path):
+    """Loudness 12 times a second, to move the character's mouth."""
+    raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-ac", "1",
+                                   "-ar", "12000", "-"])
+    x = np.frombuffer(raw, np.float32)
+    rms = [float(np.sqrt((x[i:i + 1000] ** 2).mean())) for i in range(0, len(x), 1000)]
+    top = max(rms + [1e-6])
+    return [round(v / top, 2) for v in rms] or [0]
+
+
+def render(script, audio, out, tmp, variant):
+    scenes = script["scenes"]
     lengths = [duration(a) for a in audio]
     inputs = [x for a in audio for x in ("-i", str(a))]
     joined, mixed = tmp / "voice.wav", tmp / "mix.wav"
@@ -163,14 +187,18 @@ def render(scenes, audio, out, tmp, theme):
                     f"concat=n={len(audio)}:v=0:a=1", str(joined)], check=True)
     media.soundtrack(joined, lengths, mixed, scenes)
     shots = []
-    for sc, length in zip(scenes, lengths):
-        shot = {k: str(sc.get(k) or "") for k in ("caption", "key", "prop", "prop2", "action", "label", "label2")}
-        shot["label"], shot["label2"] = shot["label"][:12].upper(), shot["label2"][:12].upper()
+    for i, (sc, clip, length) in enumerate(zip(scenes, audio, lengths)):
+        shot = {k: str(sc.get(k) or "") for k in FIELDS}
+        shot["who"] = str(sc.get("who_says") or "")
+        shot["who"] = shot["who"] if shot["who"] in ("boy", "girl") else ""
+        shot["env"] = shot["env"] if shot["env"] in ENVS else "city"
+        shot["camera"] = "drone" if i == 0 else shot["camera"] if shot["camera"] in CAMERAS else "push"
         shot["prop"] = shot["prop"] if shot["prop"] in PROPS else "mystery"
         shot["prop2"] = shot["prop2"] if shot["prop2"] in PROPS else ""
-        shot["d"] = length
+        shot["label"], shot["label2"] = shot["label"][:12].upper(), shot["label2"][:12].upper()
+        shot["d"], shot["levels"] = length, mouth(clip)
         shots.append(shot)
-    studio.render({"theme": theme, "shots": shots}, mixed, out)
+    studio.render({"variant": variant, "headline": str(script.get("headline") or ""), "shots": shots}, mixed, out)
 
 
 def upload(path, s, token):
@@ -207,11 +235,78 @@ def to_hindi(script):
     return dict(script, scenes=scenes, title=t["title"], description=t["description"] + credits)
 
 
+SUBJECTS = ["technology people are discussing now, like GPUs, AI chips, phones and the internet",
+            "famous achievers and their public achievements", "space exploration", "amazing animals",
+            "cricket and sport records", "inventions that changed daily life"]
+OUT = Path("out")
+
+
+def channel_list():
+    # Main channel is Hindi; adding YT_REFRESH_TOKEN_EN switches on the English channel too.
+    channels = [(os.getenv("MAIN_LANGUAGE") or "hi", os.environ["YT_REFRESH_TOKEN"])]
+    if os.getenv("YT_REFRESH_TOKEN_EN"):
+        channels = [("hi", os.environ["YT_REFRESH_TOKEN"]), ("en", os.environ["YT_REFRESH_TOKEN_EN"])]
+    return channels
+
+
+def publish_saved(channels):
+    """Upload videos that an earlier preview run made and saved."""
+    tokens, failed = dict(channels), 0
+    only = [x.strip() for x in (os.getenv("ONLY") or "").split(",") if x.strip()]
+    for meta in sorted(OUT.glob("*.json")):
+        if only and meta.stem not in only:
+            continue
+        s = json.loads(meta.read_text())
+        try:
+            upload(meta.with_suffix(".mp4"), s, tokens[s["lang"]])
+        except Exception as e:
+            print(meta.stem, "upload failed:", e, flush=True)
+            failed += 1
+    if failed:
+        sys.exit(f"{failed} uploads failed")
+
+
+def make_one(done, channels, subject, preview, number):
+    base_lang = "en" if any(lang == "en" for lang, _ in channels) else "hi"
+    s = make_script(done, base_lang, subject)
+    if not s:
+        return None
+    ok = []
+    for lang, token in channels:
+        try:
+            version = to_hindi(s) if lang == "hi" and base_lang == "en" else s
+            for sc in version["scenes"]:
+                print("LINE", sc.get("caption"), "|", sc.get("env"), sc.get("prop"), flush=True)
+            with tempfile.TemporaryDirectory() as t:
+                tmp = Path(t)
+                audio = (media.dramatic_voice(version["scenes"], tmp, lang)
+                         or asyncio.run(speak(version["scenes"], tmp, lang)))
+                if preview:
+                    OUT.mkdir(exist_ok=True)
+                    name = f"{number}-{lang}"
+                    render(version, audio, OUT / f"{name}.mp4", tmp, len(done))
+                    (OUT / f"{name}.json").write_text(json.dumps(dict(version, lang=lang), ensure_ascii=False))
+                    print("Saved preview", name, "-", version["title"], flush=True)
+                else:
+                    out = tmp / "short.mp4"
+                    render(version, audio, out, tmp, len(done))
+                    upload(out, version, token)
+            ok.append(lang)
+        except Exception as e:  # one failure must not block the rest
+            print(lang, "channel failed:", type(e).__name__, e, flush=True)
+    return s["topic"] if ok else False
+
+
 def main():
     missing = [k for k in ("GEMINI_API_KEY", "YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN")
                if not os.getenv(k)]
     if missing:
         sys.exit("Missing GitHub secrets: " + ", ".join(missing))
+    channels = channel_list()
+    if os.getenv("PUBLISH_RUN"):
+        return publish_saved(channels)
+    preview = os.getenv("PREVIEW") == "true"
+    wanted = int(os.getenv("COUNT") or 1)
     done = json.loads(HISTORY.read_text()) if HISTORY.exists() else []
     today = time.strftime("%Y-%m-%d", time.gmtime())
     count = json.loads(DAILY.read_text()) if DAILY.exists() else {}
@@ -219,37 +314,23 @@ def main():
     if MODE == "trend" and made >= MAX_PER_DAY - 1:  # keep one slot for 7 PM
         print("Enough videos for today")
         return
-    # Main channel is Hindi; adding YT_REFRESH_TOKEN_EN switches on the English channel too.
-    channels = [(os.getenv("MAIN_LANGUAGE") or "hi", os.environ["YT_REFRESH_TOKEN"])]
-    if os.getenv("YT_REFRESH_TOKEN_EN"):
-        channels = [("hi", os.environ["YT_REFRESH_TOKEN"]), ("en", os.environ["YT_REFRESH_TOKEN_EN"])]
-    print("Channels:", [lang for lang, _ in channels], flush=True)
-    base_lang = "en" if any(lang == "en" for lang, _ in channels) else "hi"
-    s = make_script(done, base_lang)
-    if not s:
-        print("No suitable trend right now")
-        return
-    uploaded, failed = 0, []
-    for lang, token in channels:
+    finished = 0
+    for number in range(1, wanted + 1):
+        subject = SUBJECTS[(number - 1) % len(SUBJECTS)] if wanted > 1 else ""
         try:
-            version = to_hindi(s) if lang == "hi" and base_lang == "en" else s
-            with tempfile.TemporaryDirectory() as t:
-                tmp = Path(t)
-                audio = (media.dramatic_voice(version["scenes"], tmp, lang)
-                         or asyncio.run(speak(version["scenes"], tmp, lang)))
-                out = tmp / "short.mp4"
-                render(version["scenes"], audio, out, tmp, len(done))
-                print("Uploading the", lang, "video", flush=True)
-                upload(out, version, token)
-            uploaded += 1
-        except Exception as e:  # one channel failing must not block the other
-            print(lang, "channel failed:", type(e).__name__, e, flush=True)
-            failed.append(lang)
-    if uploaded:
-        HISTORY.write_text(json.dumps(done + [s["topic"]], indent=1))
-        DAILY.write_text(json.dumps({today: made + 1}))
-    if failed:
-        sys.exit("Failed for: " + ", ".join(failed))
+            topic = make_one(done, channels, subject, preview, number)
+        except Exception as e:
+            print("video", number, "failed:", type(e).__name__, e, flush=True)
+            topic = False
+        if topic is None:
+            print("No suitable trend right now")
+        elif topic:
+            finished += 1
+            done.append(topic)
+            HISTORY.write_text(json.dumps(done, indent=1))
+            DAILY.write_text(json.dumps({today: made + finished}))
+    if not finished and MODE != "trend":
+        sys.exit("No video was made")
 
 
 if __name__ == "__main__":

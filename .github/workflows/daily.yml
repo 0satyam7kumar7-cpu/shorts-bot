@@ -4,14 +4,21 @@ on:
     - cron: "30 13 * * *"   # 13:30 UTC = 7:00 PM IST
     - cron: "17 */3 * * *"   # trend check every 3 hours
   workflow_dispatch:
+    inputs:
+      count: {description: "How many videos", default: "1"}
+      preview: {description: "true = save videos without uploading", default: "false"}
+      publish_run: {description: "Upload the videos saved by this preview run", default: ""}
+      only: {description: "Which saved videos, e.g. 1-hi,3-hi (empty = all)", default: ""}
+      privacy: {description: "private or public", default: ""}
 concurrency:
   group: shorts
 permissions:
   contents: write
+  actions: read
 jobs:
   make:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,18 +27,28 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-liberation
       - run: pip install numpy requests edge-tts piper-tts playwright google-api-python-client google-auth
       - run: python -m playwright install --with-deps chromium
+      - if: inputs.publish_run != ''
+        uses: actions/download-artifact@v4
+        with: {name: videos, path: out, run-id: "${{ inputs.publish_run }}", github-token: "${{ github.token }}"}
       - run: python main.py
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          PRIVACY: ${{ vars.PRIVACY }}
+          PRIVACY: ${{ inputs.privacy || vars.PRIVACY }}
+          COUNT: ${{ inputs.count }}
+          PREVIEW: ${{ inputs.preview }}
+          PUBLISH_RUN: ${{ inputs.publish_run }}
+          ONLY: ${{ inputs.only }}
           MODE: ${{ github.event.schedule == '17 */3 * * *' && 'trend' || 'daily' }}
           MAX_PER_DAY: ${{ vars.MAX_PER_DAY }}
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
           YT_REFRESH_TOKEN_EN: ${{ secrets.YT_REFRESH_TOKEN_EN }}
           MAIN_LANGUAGE: ${{ vars.MAIN_LANGUAGE }}
+      - if: always() && inputs.preview == 'true'
+        uses: actions/upload-artifact@v4
+        with: {name: videos, path: out, retention-days: 7}
       - name: Remember used topics
         if: always()
         run: |

@@ -70,7 +70,7 @@ for(const [a,b] of [[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl
 gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shTex,0);
 
 // ---------- scene ----------
-let items=[];
+let items=[], SKY=[.7,.84,.8];
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
 const add=(m,color,p,r=[0,0,0],o={})=>items.push({m,col:hex(color),p,r,...o});
 const box=(w,h,d,c,p,r,o={})=>add(rbox(w,h,d,o.round??Math.min(w,h,d)*.18),c,p,r,o);
@@ -79,8 +79,8 @@ function card(key,w,h,draw){if(!textures[key]){const c=document.createElement('c
   const t=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);textures[key]=t}return textures[key]}
 
 function render(cam,target,fov){
-  const L=mul(ortho(9,1,40),lookAt([target[0]+6,target[1]+11,target[2]+7],target));
-  const VP=mul(persp(fov,W/H,.1,80),lookAt(cam,target));
+  const L=mul(ortho(13,1,60),lookAt([target[0]+9,target[1]+17,target[2]+11],target));
+  const VP=mul(persp(fov,W/H,.2,260),lookAt(cam,target));
   const pass=(p,vp,grow,front)=>{gl.useProgram(p);gl.uniformMatrix4fv(U(p,'VP'),false,vp);gl.uniformMatrix4fv(U(p,'L'),false,L);
     for(const it of items){if(grow&&it.flat)continue;gl.uniform1f(U(p,'grow'),grow);gl.uniformMatrix4fv(U(p,'M'),false,it.pm?mul(it.pm,model(it.p,it.r)):model(it.p,it.r));
       if(p===main){gl.uniform3fv(U(p,'col'),it.col);gl.uniform1i(U(p,'mode'),it.tex?1:it.grid?2:0);gl.uniform1f(U(p,'glow'),it.glow||0);
@@ -88,7 +88,7 @@ function render(cam,target,fov){
       gl.bindVertexArray(it.m.v);gl.drawElements(gl.TRIANGLES,it.m.n,gl.UNSIGNED_INT,0)}};
   gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
   gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,SH,SH);gl.clear(gl.DEPTH_BUFFER_BIT);gl.cullFace(gl.BACK);pass(depth,L,0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.clearColor(.70,.84,.80,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.clearColor(...SKY,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   gl.cullFace(gl.FRONT);pass(line,VP,.022);gl.cullFace(gl.BACK);
   gl.useProgram(main);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,shTex);gl.uniform1i(U(main,'shadow'),0);gl.uniform1i(U(main,'tex'),1);gl.uniform3fv(U(main,'eye'),cam);
   pass(main,VP,0);

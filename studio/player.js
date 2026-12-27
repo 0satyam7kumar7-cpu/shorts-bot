@@ -1,50 +1,67 @@
-// Plays a video plan: SPEC = {theme, shots:[{d, caption, key, prop, prop2, action, label, label2}]}
-const clampd=v=>Math.max(0,Math.min(1,v));
-const THEMES=[['#6fa8d6','#dcebd3','#d9b98a'],['#8b7fd6','#e8e0f5','#c7b4e8'],['#4fb89a','#fbeed3','#e8c590'],['#e08b6d','#dff0f5','#a9cfe0'],['#4c5a8a','#2f3658','#465079']];
-THEME=THEMES[SPEC.theme%THEMES.length];
-const SHOTS=SPEC.shots, TOTAL=SHOTS.reduce((a,s)=>a+s.d,0);
-const CAMS=[[[3.6,3.8,9],[-2.4,3.2,8]],[[-3,4.6,8.6],[1.2,3,8.4]],[[0,6.6,8],[0,3,9]],[[2.4,2.4,9.6],[-.6,3.6,7.4]]];
-function object(name,t,s,x,size){const fn=PROPS[name]||PROPS.mystery, u=t/s.d;
-  let y=0,ry=0,k=1,dx=0,a=clampd((t-.35)/Math.max(.8,s.d*.65));
-  if(s.action==='drop'){const q=clampd(t/.55);y=(1-q*q)*5+(t>.55?Math.abs(Math.sin((t-.55)*9))*.5*Math.exp(-(t-.55)*5):0)}
+// Plays a plan: SPEC={variant, headline, shots:[{d,caption,env,camera,who,move,prop,prop2,action,label,label2,levels}]}
+const THEMES=[['#6fa8d6','#dcebd3','#d9b98a'],['#8b7fd6','#e8e0f5','#c7b4e8'],['#4fb89a','#fbeed3','#e8c590'],['#e08b6d','#dff0f5','#a9cfe0']];
+const VARIANT=SPEC.variant, SHOTS=SPEC.shots, TOTAL=SHOTS.reduce((a,s)=>a+s.d,0);
+// each camera: [from, to, lookFrom, lookTo]
+const CAMS={
+ drone:[[9,30,34],[1.5,4.2,12],[0,0,-5],[0,2,0]],
+ push:[[3,4.5,15],[-1,3.2,9.5],[0,2,0],[0,2.1,0]],
+ orbit:[[9,4,7.5],[-7,4.6,8.5],[0,1.8,0],[0,1.8,0]],
+ track:[[-5,3,11],[5,3,11],[-.4,1.9,0],[.4,1.9,0]],
+ low:[[2.5,.9,10],[-1.5,1.4,8.5],[0,2.3,0],[0,2.4,0]],
+ top:[[.1,15,6],[.1,7,10],[0,.5,0],[0,1.6,0]],
+ pull:[[.5,3,7.5],[-3,7,15],[0,2.2,0],[0,1.6,-2]],
+};
+function object(name,t,s,x,z,size){const fn=PROPS[name]; if(!fn)return; const u=t/s.d;
+  let y=0,ry=0,k=1,dx=0,a=clamp((t-.3)/Math.max(.8,s.d*.6));
+  if(s.action==='drop'){const q=clamp(t/.55);y=(1-q*q)*7+(t>.55?Math.abs(Math.sin((t-.55)*9))*.5*Math.exp(-(t-.55)*5):0)}
   else if(s.action==='spin')ry=ease(u)*Math.PI*2;
   else if(s.action==='bounce')y=Math.abs(Math.sin(t*5))*.6;
-  else if(s.action==='grow')k=.45+.7*ease(u);
+  else if(s.action==='grow')k=.45+.75*ease(u);
   else if(s.action==='shake')dx=Math.sin(t*38)*.09;
   else if(s.action==='fly')y=ease(u)*1.6+Math.sin(t*3)*.15;
-  k*=Math.max(.01,pop(t*2.8));
-  place([x+dx,y,0],size*k,ry+Math.sin(t*1.3)*.12,()=>fn(t,a))}
-function scene(s,t){workshop();
-  const two=s.prop2&&s.prop2!==s.prop;
-  if(two){object(s.prop,t,s,-1.25,.62);object(s.prop2,Math.max(0,t-.5),s,1.25,t>.5?.62:0)}
-  else object(s.prop,t,s,0,1);
-  const k=pop((t-.7)*3);
-  if(k>0&&s.label)label(s.label,two?-1.25:0,.5,two?1.5:2.3,(two?1.7:2.1)*k,'#7b5cff',-.6);
-  if(k>0&&two&&s.label2)label(s.label2,1.25,.5,1.5,1.7*k,'#e4573d',-.6);
-  for(let i=0;i<14;i++){const q=i*2.4+t*.5;box(.1,.1,.1,COLORS[i%5],[Math.cos(q)*3.6,.8+((i*.7+t*.4)%4),Math.sin(q)*2-1],[t+i,t*2,0],{flat:true,glow:.6})}
+  k*=Math.max(.01,pop(t*2.6));
+  place([x+dx,y,z],size*k,ry+Math.sin(t*1.3)*.12,()=>fn(t,a))}
+function scene(s,t){
+  (ENVS[s.env]||ENVS.city)(t);
+  const has=!!s.who, two=s.prop2&&s.prop2!==s.prop&&PROPS[s.prop2], level=s.levels[Math.min(s.levels.length-1,Math.floor(t*12))]||0;
+  if(has){let x=-1.45,z=1.5,face=.28;
+    if(s.move==='walk'||s.move==='run'){const k=ease(t/(s.d*.6));x=-6+4.55*k;face=k<.95?1.3:.28}
+    const move=(s.move==='walk'||s.move==='run')&&t>s.d*.6?'talk':s.move;
+    person(x,z,{girl:s.who==='girl',action:move,talk:level,face},t)}
+  if(s.prop){ if(two){object(s.prop,t,s,has?.5:-1.35,has?-.8:0,.6);object(s.prop2,Math.max(0,t-.6),s,has?2.1:1.35,has?.7:0,t>.6?.55:0)}
+    else object(s.prop,t,s,has?1.25:0,0,has?.82:1.05)}
+  const k=pop((t-.8)*3);
+  if(k>0&&s.label&&s.prop)label(s.label,has?1.35:(two?-1.35:0),.4,2.2,1.9*k,'#7b5cff',-.35);
+  if(k>0&&two&&s.label2)label(s.label2,has?1.7:1.35,has?3.4:3.6,.4,1.7*k,'#e4573d',0);
+  for(let i=0;i<12;i++){const q=i*2.4+t*.5;box(.09,.09,.09,COLORS[i%5],[Math.cos(q)*4,1+((i*.7+t*.4)%4.5),Math.sin(q)*2-1],[t+i,t*2,0],{flat:true,glow:.6})}
 }
-function caption(s,t){
-  const words=s.caption.split(/\s+/),n=Math.ceil(words.length/3),each=s.d/n,i=Math.min(n-1,Math.floor(t/each));
-  const parts=words.slice(i*3,i*3+3),clean=w=>w.toLowerCase().replace(/[^a-z0-9]/g,'');
-  let key=parts.findIndex(w=>clean(s.key||'').includes(clean(w))&&clean(w).length>2);
-  if(key<0)key=parts.reduce((b,w,j)=>w.length>parts[b].length?j:b,0);
-  ui.font='bold 68px sans-serif';ui.textBaseline='middle';ui.textAlign='left';
-  const gap=20,width=parts.reduce((a,w)=>a+ui.measureText(w).width+gap,-gap),age=t-i*each;
-  const z=Math.min(1,940/width)*(1+.14*Math.max(0,1-age*7));ui.save();ui.translate(540,280);ui.scale(z,z);let x=-width/2;
-  parts.forEach((w,j)=>{const m=ui.measureText(w).width;
-    if(j===key){ui.fillStyle='#ffd23f';ui.beginPath();ui.roundRect(x-12,-52,m+24,104,14);ui.fill();ui.fillStyle='#1c1730';ui.fillText(w,x,4)}
-    else{ui.lineWidth=12;ui.strokeStyle='#1c1730';ui.lineJoin='round';ui.strokeText(w,x,4);ui.fillStyle='#fff';ui.fillText(w,x,4)}
-    x+=m+gap});ui.restore();
+function lines(words,max){const rows=[[]];let w=0;for(const word of words){const m=ui.measureText(word).width+22;if(w+m>max&&rows[rows.length-1].length){rows.push([]);w=0}rows[rows.length-1].push(word);w+=m}return rows}
+function chunks(text){const words=text.split(/\s+/),out=[[]];for(const w of words){const c=out[out.length-1];c.push(w);if(c.length>=5||(c.length>=2&&/[,.!?;:]$/.test(w)))out.push([])}
+  if(!out[out.length-1].length)out.pop();if(out.length>1&&out[out.length-1].length<2){const l=out.pop();out[out.length-1].push(...l)}return out}
+function caption(s,t){ // natural phrases, each word lights up as it is spoken
+  const all=chunks(s.caption),weight=w=>w.length+2,total=all.flat().reduce((a,w)=>a+weight(w),0),spoken=t/(s.d*.95)*total;
+  let before=0,i=0;while(i<all.length-1&&spoken>before+all[i].reduce((a,w)=>a+weight(w),0)){before+=all[i].reduce((a,w)=>a+weight(w),0);i++}
+  const words=all[i];let cur=0,acc=before;while(cur<words.length-1&&spoken>acc+weight(words[cur])){acc+=weight(words[cur]);cur++}
+  ui.font='800 64px sans-serif';ui.textBaseline='middle';ui.textAlign='left';
+  const rows=lines(words,860),age=t-before/total*s.d*.95,z=1+.08*Math.max(0,1-age*8),h=92;
+  const width=Math.max(...rows.map(r=>r.reduce((a,w)=>a+ui.measureText(w).width+22,-22)));
+  ui.save();ui.translate(540,1450);ui.scale(z,z);
+  ui.fillStyle='rgba(18,14,34,.82)';ui.beginPath();ui.roundRect(-width/2-38,-rows.length*h/2-24,width+76,rows.length*h+48,34);ui.fill();
+  let n=0;rows.forEach((r,y)=>{let x=-r.reduce((a,w)=>a+ui.measureText(w).width+22,-22)/2;const cy=(y-(rows.length-1)/2)*h;
+    for(const w of r){const m=ui.measureText(w).width;
+      if(n===cur){ui.fillStyle='#ffd23f';ui.beginPath();ui.roundRect(x-10,cy-42,m+20,84,16);ui.fill();ui.fillStyle='#17122b'}else ui.fillStyle=n<cur?'#ffffff':'#b9b4cf';
+      ui.fillText(w,x,cy+3);x+=m+22;n++}});ui.restore();
 }
+function headline(text,t){ui.font='900 92px sans-serif';ui.textAlign='center';ui.textBaseline='middle';const rows=lines(text.toUpperCase().split(/\s+/),900),k=pop(t*2.5);
+  ui.save();ui.translate(540,330);ui.scale(k,k);ui.lineJoin='round';rows.slice(0,3).forEach((r,i)=>{const y=(i-(rows.length-1)/2)*108;ui.lineWidth=20;ui.strokeStyle='#17122b';ui.strokeText(r.join(' '),0,y);ui.fillStyle=i%2?'#ffd23f':'#fff';ui.fillText(r.join(' '),0,y)});ui.restore()}
 function frameAt(time){
   let n=0,t=time;while(n<SHOTS.length-1&&t>=SHOTS[n].d){t-=SHOTS[n].d;n++}
-  const s=SHOTS[n],k=ease(t/s.d)*.6+t/s.d*.4,c=CAMS[n%CAMS.length];
+  const s=SHOTS[n],k=ease(t/s.d)*.7+t/s.d*.3,c=CAMS[s.camera]||CAMS.push;
   items=[];scene(s,t);
-  const whip=n>0?Math.max(0,1-t/.28):0, look=[0,1.7,0];
-  const cam=mix(look,mix(c[0],c[1],k),1.3);cam[0]+=whip*whip*7;
-  render(cam,look,.76);
+  const whip=n>0?Math.max(0,1-t/.25):0,look=mix(c[2],c[3],k),cam=mix(look,mix(c[0],c[1],k),1.22);cam[0]+=whip*whip*8;
+  render(cam,look,.74);
   ui.filter=whip>.05?`blur(${whip*14}px)`:'none';ui.drawImage(glc,0,0);ui.filter='none';
-  const g=ui.createLinearGradient(0,0,0,520);g.addColorStop(0,'rgba(10,8,25,.75)');g.addColorStop(1,'rgba(10,8,25,0)');ui.fillStyle=g;ui.fillRect(0,0,1080,520);
+  if(n===0&&SPEC.headline)headline(SPEC.headline,t);
   caption(s,t);
   ui.fillStyle='#ffd23f';ui.fillRect(0,0,1080*time/TOTAL,12);
 }
