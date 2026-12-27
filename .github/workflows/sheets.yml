@@ -1,0 +1,28 @@
+# Makes one picture of frames per preview video, so a preview can be checked without downloading it.
+name: preview-sheets
+on:
+  workflow_dispatch:
+    inputs:
+      run: {description: "Preview run id", required: true}
+permissions:
+  contents: write
+  actions: read
+jobs:
+  sheets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: videos, path: out, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}"}
+      - run: |
+          which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          mkdir sheets
+          for f in out/*.mp4; do
+            n=$(basename $f .mp4)
+            d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 $f)
+            ffmpeg -v error -i $f -vf "fps=12/$d,scale=270:480,tile=6x2" -frames:v 1 -q:v 4 sheets/$n.jpg
+            cp out/$n.json sheets/
+          done
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git checkout -q --orphan preview && git rm -rqf --cached . && git add sheets && git commit -qm "preview sheets"
+          git push -qf origin preview
