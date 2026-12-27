@@ -342,11 +342,11 @@ def render(scenes, audio, out, tmp, art=None):
         raise RuntimeError("ffmpeg failed")
 
 
-def upload(path, s):
+def upload(path, s, token):
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
     from googleapiclient.http import MediaFileUpload
-    creds = Credentials(None, refresh_token=os.environ["YT_REFRESH_TOKEN"],
+    creds = Credentials(None, refresh_token=token,
                         client_id=os.environ["YT_CLIENT_ID"],
                         client_secret=os.environ["YT_CLIENT_SECRET"],
                         token_uri="https://oauth2.googleapis.com/token")
@@ -358,6 +358,22 @@ def upload(path, s):
         part="snippet,status", body=body,
         media_body=MediaFileUpload(str(path), resumable=True)).execute()
     print("Uploaded: https://youtu.be/" + res["id"], res["status"]["privacyStatus"])
+
+
+def to_hindi(script):
+    """Same video for the Hindi channel: new voice lines, same pictures and English captions."""
+    lines = [x["say"] for x in script["scenes"]]
+    t = ask("Adapt this comedy script for Indian viewers. Keep every fact and the same number of lines. "
+            "Lines must be casual spoken Hindi in Devanagari (Hinglish words welcome). Also give a title and "
+            "description in Hinglish using English letters. Return JSON "
+            '{"lines": [str], "title": str, "description": str}.\n'
+            f"TITLE: {script['title']}\nLINES: {json.dumps(lines)}")
+    if len(t["lines"]) != len(lines):
+        raise ValueError("translation changed the number of lines")
+    scenes = [dict(x, say=say) for x, say in zip(script["scenes"], t["lines"])]
+    credits = script["description"][script["description"].find("\n\nSource:"):] \
+        if "\n\nSource:" in script["description"] else "\nAI voice; pictures are AI-generated illustrations. #Shorts"
+    return dict(script, scenes=scenes, title=t["title"], description=t["description"] + credits)
 
 
 def main():
@@ -372,19 +388,37 @@ def main():
     if MODE == "trend" and made >= MAX_PER_DAY - 1:  # keep one slot for 7 PM
         print("Enough videos for today")
         return
-    lang = os.getenv("LANGUAGE_MODE") or ("hi" if len(done) % 2 else "en")
-    s = make_script(done, lang)
+    # Main channel is Hindi; adding YT_REFRESH_TOKEN_EN switches on the English channel too.
+    channels = [(os.getenv("MAIN_LANGUAGE") or "hi", os.environ["YT_REFRESH_TOKEN"])]
+    if os.getenv("YT_REFRESH_TOKEN_EN"):
+        channels = [("hi", os.environ["YT_REFRESH_TOKEN"]), ("en", os.environ["YT_REFRESH_TOKEN_EN"])]
+    print("Channels:", [lang for lang, _ in channels], flush=True)
+    base_lang = "en" if any(lang == "en" for lang, _ in channels) else "hi"
+    s = make_script(done, base_lang)
     if not s:
         print("No suitable trend right now")
         return
-    with tempfile.TemporaryDirectory() as t:
-        tmp = Path(t)
-        audio = media.dramatic_voice(s["scenes"], tmp, lang) or asyncio.run(speak(s["scenes"], tmp, lang))
-        out = tmp / "short.mp4"
-        render(s["scenes"], audio, out, tmp, media.images(s["scenes"]))
-        upload(out, s)
-    HISTORY.write_text(json.dumps(done + [s["topic"]], indent=1))
-    DAILY.write_text(json.dumps({today: made + 1}))
+    art, uploaded, failed = media.images(s["scenes"]), 0, []
+    for lang, token in channels:
+        try:
+            version = to_hindi(s) if lang == "hi" and base_lang == "en" else s
+            with tempfile.TemporaryDirectory() as t:
+                tmp = Path(t)
+                audio = (media.dramatic_voice(version["scenes"], tmp, lang)
+                         or asyncio.run(speak(version["scenes"], tmp, lang)))
+                out = tmp / "short.mp4"
+                render(version["scenes"], audio, out, tmp, art)
+                print("Uploading the", lang, "video", flush=True)
+                upload(out, version, token)
+            uploaded += 1
+        except Exception as e:  # one channel failing must not block the other
+            print(lang, "channel failed:", type(e).__name__, e, flush=True)
+            failed.append(lang)
+    if uploaded:
+        HISTORY.write_text(json.dumps(done + [s["topic"]], indent=1))
+        DAILY.write_text(json.dumps({today: made + 1}))
+    if failed:
+        sys.exit("Failed for: " + ", ".join(failed))
 
 
 if __name__ == "__main__":
