@@ -20,6 +20,9 @@ def images(scenes):
            "/ai/run/@cf/black-forest-labs/flux-1-schnell")
     out = []
     for sc in scenes:
+        if sc.get("who") == "bolt" and out:  # reactions reuse the picture on screen
+            out.append(out[-1])
+            continue
         picture = None
         for attempt in range(3):
             try:
@@ -37,23 +40,30 @@ def images(scenes):
 
 
 def dramatic_voice(scenes, tmp):
-    """Narrate the whole script in one Gemini TTS call, then cut it at the pauses."""
-    text = " <long pause> ".join(s["say"] for s in scenes)
-    voice = os.getenv("TTS_VOICE") or "Charon"
+    """Both characters in one Gemini TTS call, then cut at the pauses."""
+    styles = {"host": "excited, dramatic storyteller, fast pace",
+              "bolt": "curious, surprised little robot sidekick, playful"}
+    voices = {"host": os.getenv("TTS_VOICE") or "Puck", "bolt": os.getenv("BOLT_VOICE") or "Leda"}
+    parts = [{"text": s["say"] + " <long pause>",
+              "speech_metadata": {"speaker": s.get("who", "host"), "style": styles.get(s.get("who"), styles["host"])}}
+             for s in scenes]
+    speakers = [{"speaker": k, "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": v}}} for k, v in voices.items()]
     for model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
         try:
             r = requests.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=300,
-                json={"contents": [{"role": "user", "parts": [{"text": text, "speech_metadata": {
-                          "style": "lively, dramatic storyteller: surprised, suspenseful, fast pace, friendly"}}]}],
-                      "generationConfig": {"responseModalities": ["AUDIO"],
-                                           "speechConfig": {"voiceConfig": {"voice": voice}}}})
-            r.raise_for_status()
+                json={"contents": [{"role": "user", "parts": parts}],
+                      "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
+                          "multiSpeakerVoiceConfig": {"speakerVoiceConfigs": speakers}}}})
+            if not r.ok:
+                raise RuntimeError(f"{r.status_code} {r.text[:200]}")
             full = tmp / "full.wav"
             full.write_bytes(base64.b64decode(
                 r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]))
-            return split(full, scenes, tmp)
+            files = split(full, scenes, tmp)
+            print("Two-character voice made with", model, flush=True)
+            return files
         except Exception as e:
             print(model, "failed:", e, flush=True)
     return None
@@ -72,7 +82,7 @@ def split(full, scenes, tmp):
     for wt in weights[:-1]:
         acc += wt
         expected = total * acc / sum(weights)
-        near = [p for p in pauses if abs(p[0] - expected) < 3 and p[0] > cuts[-1] + 1]
+        near = [p for p in pauses if abs(p[0] - expected) < 3 and p[0] > cuts[-1] + .6]
         if not near:
             raise ValueError("could not find the pauses between sentences")
         cuts.append(max(near, key=lambda p: p[1] - abs(p[0] - expected) * .15)[0])
@@ -90,7 +100,7 @@ def t_axis(seconds):
     return np.arange(int(seconds * SR)) / SR
 
 
-def soundtrack(voice, lengths, out):
+def soundtrack(voice, lengths, out, who):
     """Mix narration with music and effects generated here (no downloaded audio)."""
     raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(voice), "-f", "f32le",
                                    "-ac", "1", "-ar", str(SR), "-"])
@@ -106,32 +116,55 @@ def soundtrack(voice, lengths, out):
         sound = sound[:max(len(mix) - i, 0)]
         mix[i:i + len(sound)] += sound
 
-    # music: dark minor chords with a slow heartbeat pulse
-    chords = [(110, 130.8, 164.8), (87.3, 110, 130.8), (98, 123.5, 146.8), (82.4, 98, 123.5)]
-    for k in range(int(total // 4) + 1):
-        t = t_axis(4)
-        env = np.minimum(t / .8, 1) * np.minimum((4 - t) / .8, 1)
-        pad = sum(np.sin(2 * np.pi * f * t) + .4 * np.sin(2 * np.pi * f * 2.003 * t) for f in chords[k % 4])
-        add(k * 4, pad * env * .022)
-    beat = t_axis(.25)
-    thump = np.sin(2 * np.pi * 55 * beat) * np.exp(-beat * 18)
-    for at in np.arange(0, total, 1.0):
-        add(at, thump * .12)
-
     rng = np.random.default_rng()
-    w = t_axis(.45)
-    noise = np.convolve(rng.standard_normal(len(w)), np.ones(12) / 12, "same")
-    whoosh = noise * np.sin(np.pi * w / .45) ** 2 * .35
-    b = t_axis(1.2)
-    boom = np.sin(2 * np.pi * (70 - 25 * b) * b) * np.exp(-b * 3.5) * .5
+    music = np.zeros_like(mix)
+
+    def note(freq, seconds, decay):
+        t = t_axis(seconds)
+        return (np.sin(2 * np.pi * freq * t) + .3 * np.sin(4 * np.pi * freq * t)) * np.exp(-t * decay) \
+            * np.minimum(t / .005, 1)
+
+    def put(track, at, sound):
+        i = max(int(at * SR), 0)
+        sound = sound[:max(len(track) - i, 0)]
+        track[i:i + len(sound)] += sound
+
+    # upbeat 120 bpm loop: kick, hi-hat, bass and a plucked melody
+    chords = [(220, 261.6, 329.6), (174.6, 220, 261.6), (261.6, 329.6, 392), (196, 246.9, 293.7)]
+    kt = t_axis(.2)
+    kick = np.sin(2 * np.pi * (110 - 250 * kt) * kt) * np.exp(-kt * 20)
+    hat = np.diff(rng.standard_normal(int(.05 * SR) + 1)) * np.exp(-t_axis(.05) * 90)
+    for beat in range(int(total * 2) + 1):
+        at, chord = beat * .5, chords[(beat // 4) % 4]
+        put(music, at, kick * .2)
+        put(music, at + .25, hat * .035)
+        put(music, at, note(chord[0] / 2, .45, 6) * .09)
+        for half in (0, 1):
+            put(music, at + half * .25, note(chord[(beat + half) % 3] * 2, .25, 14) * .045)
+    # keep the music low while someone is talking
+    loud = np.convolve(np.abs(mix), np.ones(2205) / 2205, "same")
+    loud = np.convolve((loud > .03).astype(float), np.ones(8820) / 8820, "same")
+    mix += music * (1 - .55 * np.clip(loud, 0, 1))
+
+    w = t_axis(.4)
+    whoosh = np.convolve(rng.standard_normal(len(w)), np.ones(12) / 12, "same") * np.sin(np.pi * w / .4) ** 2 * .3
+    pt = t_axis(.12)
+    pop = np.sin(2 * np.pi * (300 + 4000 * pt) * pt) * np.exp(-pt * 30) * .3
+    b = t_axis(1.0)
+    boom = np.sin(2 * np.pi * (70 - 25 * b) * b) * np.exp(-b * 4) * .45
+    ding = (note(1318, .8, 5) + note(1976, .8, 6)) * .14
     add(0, boom)
     at = 0.0
-    for length in lengths[:-1]:
+    for i, length in enumerate(lengths[:-1]):
         at += length
-        add(at - .22, whoosh)
-    r = t_axis(1.5)
-    add(at - 1.5, rng.standard_normal(len(r)) * (r / 1.5) ** 3 * .07)  # riser into the ending
-    add(at, boom)
+        add(at - .2, whoosh)
+        if who[i + 1] == "bolt":
+            add(at, pop)
+    add(at, ding)
+    for _ in range(260):  # applause at the end
+        start = total - 1.6 + rng.random() * 1.5
+        clap = rng.standard_normal(int(.012 * SR)) * np.exp(-t_axis(.012) * 350)
+        add(start, clap * .09)
 
     mix = np.clip(mix[:n], -1, 1)
     with wave.open(str(out), "wb") as f:

@@ -3,8 +3,10 @@ import asyncio, json, math, os, random, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import requests
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+import anim
 import media
 import trends
 
@@ -78,14 +80,16 @@ def make_script(done):
         if title in done or len(source) < 2000:
             continue
         s = ask(
-            "Write a 25-35 second YouTube Short narration using ONLY facts in SOURCE. "
+            "Write a 25-35 second YouTube Short as a lively chat between two cartoon characters, using ONLY facts in SOURCE. "
+            "'host' tells the story; 'bolt' is a curious little robot who reacts and asks short questions ('Wait, what?!'). "
+            "bolt never states facts. host has the first line; bolt has 2-3 short lines. "
             "Sentence 1 is a shocking but true claim, under 10 words, with no date or year. Dates come later, if at all. "
             "Tell one story. The last sentence should lead naturally back into sentence 1 so the video loops. "
-            "Simple English a 12-year-old understands. 6-7 sentences, at most 75 words in total. No 'did you know'. " + SAFE + " "
+            "Simple English a 12-year-old understands. 8-9 lines, at most 80 words in total. No 'did you know'. " + SAFE + " "
             'Return JSON: {"title": str (max 80 chars), "for_kids": bool (true if the subject or style is mainly aimed at children under 13), "description": str, "tags": [str], '
-            '"scenes": [{"say": str, "big": str (a number or 1-3 word label from that sentence), "image": str (a vivid description of the exact action in that sentence: who, what they are doing, place, era, lighting; never name or depict a real identifiable person; no text in the picture)}]}\n'
+            '"scenes": [{"who": "host" or "bolt", "say": str, "big": str (a number or 1-3 word label from that sentence), "image": str (a vivid description of the exact action in that sentence: who, what they are doing, place, era, lighting; never name or depict a real identifiable person; no text in the picture)}]}\n'
             f"SOURCE ({title}):\n{source}")
-        check = ask('Fact-check. Is every claim in SCRIPT supported by SOURCE? Return JSON {"ok": bool, "problems": [str]}.\n'
+        check = ask('Fact-check. Ignore questions and exclamations. Is every claim in SCRIPT supported by SOURCE? Return JSON {"ok": bool, "problems": [str]}.\n'
                     f"SCRIPT: {json.dumps([s.get('title')] + [x.get('say') for x in s.get('scenes', [])])}\nSOURCE: {source}")
         if check.get("ok") is True and s.get("scenes"):
             s["topic"] = title
@@ -111,7 +115,8 @@ async def speak(scenes, tmp):
             files = []
             for i, sc in enumerate(scenes):
                 f = tmp / f"{i}.mp3"
-                await edge_tts.Communicate(sc["say"], VOICE, rate="+5%").save(str(f))
+                voice = "en-US-AnaNeural" if sc.get("who") == "bolt" else VOICE
+                await edge_tts.Communicate(sc["say"], voice, rate="+8%").save(str(f))
                 files.append(f)
             return files
         except Exception as e:  # unofficial service: any failure is retried
@@ -204,23 +209,7 @@ def frame(scene, i, n, t, dur, total_t, total, pal):
     return im
 
 
-def presenter(d, t, accent):
-    """Our own blocky mascot: bobs, blinks, waves and talks."""
-    x, y = 60, 1600 + math.sin(t * 5) * 14
-    dark = (20, 20, 30)
-    d.line([x + 100, y, x + 100, y - 45], fill=dark, width=10)
-    d.ellipse([x + 82, y - 75, x + 118, y - 39], fill=accent, outline=dark, width=6)
-    wave_y = y + 110 + math.sin(t * 8) * 45
-    d.line([x + 190, y + 150, x + 260, wave_y], fill=accent, width=38)
-    d.rounded_rectangle([x, y, x + 200, y + 180], 34, fill=accent, outline=dark, width=10)
-    eye = 6 if t % 3 < .15 else 40
-    for ex in (x + 45, x + 120):
-        d.rounded_rectangle([ex, y + 55 - eye / 2, ex + 35, y + 55 + eye / 2], 3, fill=dark)
-    mouth = 8 + abs(math.sin(t * 13)) * 34
-    d.rounded_rectangle([x + 60, y + 115, x + 140, y + 115 + mouth], 4, fill=dark)
-
-
-def shot(art, scene, t, dur, total_t, total, accent, index):
+def shot(art, scene, t, dur, total_t, total, accent, index, level, last):
     """Moving camera over the scene picture: two shots per scene, plus captions."""
     half = dur / 2
     second = t >= half
@@ -235,11 +224,15 @@ def shot(art, scene, t, dur, total_t, total, accent, index):
     im = art.resize((W, H), Image.BILINEAR, box=(cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2))
     if t < .12:  # flash on each cut
         im = Image.blend(im, Image.new("RGB", (W, H), (255, 255, 255)), (.12 - t) * 4)
+    who = scene.get("who", "host")
+    if index == 0 and t < .5:  # shake on the hook
+        im = im.rotate(math.sin(t * 60) * 2 * (.5 - t), resample=Image.BILINEAR, center=(W / 2, H / 2))
     d = ImageDraw.Draw(im)
+    accent = anim.BOLT_COLOR if who == "bolt" else anim.HOST_COLOR
     if index == 0:
         f, lines = fit(d, scene["big"].upper(), 150, 940, 2)
         for n, line in enumerate(lines):
-            d.text((W / 2, 260 + n * f.size * 1.1), line, font=f, fill=accent, anchor="ma",
+            d.text((W / 2, 260 + n * f.size * 1.1 - 80 * max(0, 1 - t * 4)), line, font=f, fill=accent, anchor="ma",
                    stroke_width=10, stroke_fill=(0, 0, 0))
     words = scene["say"].upper().split()
     weights = [len(w) + 2 for w in words]
@@ -251,7 +244,7 @@ def shot(art, scene, t, dur, total_t, total, accent, index):
             break
     start = current // 3 * 3  # show three words at a time
     f, lines = fit(d, " ".join(words[start:start + 3]), 96, 920, 2)
-    y, n = 1300, start
+    y, n = 1080, start
     for line in lines:
         x = (W - d.textlength(line, font=f)) / 2
         for word in line.split():
@@ -260,7 +253,9 @@ def shot(art, scene, t, dur, total_t, total, accent, index):
             x += d.textlength(word + " ", font=f)
             n += 1
         y += f.size * 1.25
-    presenter(d, total_t, accent)
+    if last:
+        anim.confetti(d, t, W)
+    anim.cast(d, total_t, level, who, who == "bolt")
     d.rectangle([0, 0, W * total_t / total, 14], fill=accent)
     return im
 
@@ -274,7 +269,13 @@ def render(scenes, audio, out, tmp, art=None):
     subprocess.run(["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex",
                     f"concat=n={len(audio)}:v=0:a=1", str(joined)], check=True)
     mixed = tmp / "mix.wav"
-    media.soundtrack(joined, lengths, mixed)
+    media.soundtrack(joined, lengths, mixed, [s.get("who", "host") for s in scenes])
+    raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(joined), "-f", "f32le",
+                                   "-ac", "1", "-ar", str(FPS * 200), "-"])
+    wave_data = np.frombuffer(raw, np.float32)
+    chunks = wave_data[:len(wave_data) // 200 * 200].reshape(-1, 200)
+    levels = np.sqrt((chunks ** 2).mean(axis=1))
+    levels = np.clip(levels / max(np.percentile(levels, 95), 1e-6), 0, 1)
     art = [a.resize((2048, 2048), Image.LANCZOS) if a else None for a in (art or [None] * len(scenes))]
     enc = subprocess.Popen(
         ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
@@ -288,7 +289,8 @@ def render(scenes, audio, out, tmp, art=None):
             now = frames / FPS
             t = max(now - done, 0)
             if art[i]:
-                im = shot(art[i], sc, t, dur, now, total, pal[1], i)
+                level = float(levels[min(frames, len(levels) - 1)])
+                im = shot(art[i], sc, t, dur, now, total, pal[1], i, level, i == len(scenes) - 1)
             else:
                 im = frame(sc, i, len(scenes), t, dur, now, total, pal)
             enc.stdin.write(im.tobytes())
