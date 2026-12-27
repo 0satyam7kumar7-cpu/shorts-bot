@@ -15,7 +15,8 @@ DAILY = Path("daily.json")
 MODE = os.getenv("MODE") or "daily"
 MAX_PER_DAY = int(os.getenv("MAX_PER_DAY") or 3)
 SAFE = ("Light, cheerful and funny; never scary, dark or intimidating. Family-friendly only. Never religion, mythology, politics, elections, war, disasters, accidents, crime, deaths, health "
-        "scares, gambling, adult themes, or stories centred on a real living person.")
+        "scares, gambling or adult themes. Famous people are fine only for their public achievements: no rumours, "
+        "private life, controversies or insults.")
 UA = {"User-Agent": "shorts-bot/1.0 (https://github.com/0satyam7kumar7-cpu/shorts-bot)"}
 
 
@@ -64,7 +65,7 @@ def write(lang, topic, source):
     spoken = ("simple everyday Hindi in Devanagari script (Hinglish words welcome)" if lang == "hi"
               else "simple, casual English")
     s = ask(
-        f"Write a 30-40 second YouTube Short that explains one surprising thing about {topic}, shown as a 3D cartoon "
+        f"Write a 30-40 second YouTube Short that tells one surprising fact or explains how something works, about {topic}, shown as a 3D cartoon "
         f"on a workshop table. Use ONLY facts in SOURCE. {SAFE} "
         "8-10 short lines, at most 85 words. Line 1 is a curious hook. Explain with everyday comparisons "
         "(a CPU is one smart worker, a GPU is an army of small ones). The last line leads back to line 1. "
@@ -86,7 +87,7 @@ def make_script(done, lang):
     topics = []
     if feed:
         topics = ask(f"TRENDING NOW (youtube lines show popular styles; never copy them):\n{chr(10).join(feed)}\n\n"
-                     f"Pick up to 5 that would make a fascinating how-it-works video. {SAFE} For each give the exact English "
+                     f"Pick up to 5. Prefer, in this order: technology being talked about now (like GPUs, AI, phones, space); famous people in the news for an achievement; other things clearly in the news. Each pick must come from an item above; never pick a generic subject just to fill the list. {SAFE} For each give the exact English "
                      f"Wikipedia article title of the subject. Skip: {done[-200:]}. "
                      "Return a JSON list of strings, best first; [] if none are suitable.")
     print("Language:", lang, "Trending picks:", topics, flush=True)

@@ -27,6 +27,15 @@ def trending(headers, lang):
                 items.append("wikipedia: " + a["article"].replace("_", " "))
     except Exception as e:
         print("Wikipedia trends failed:", e, flush=True)
+    try:  # what is being discussed in technology
+        r = requests.get("https://news.google.com/rss/headlines/section/topic/TECHNOLOGY"
+                         f"?hl=en-{region}&gl={region}&ceid={region}:en", headers=headers, timeout=30)
+        r.raise_for_status()
+        items += ["tech news: " + i.findtext("title") for i in list(ET.fromstring(r.content).iter("item"))[:25]]
+    except Exception as e:
+        print("Tech news failed:", e, flush=True)
+    print("Trend items:", {k: sum(x.startswith(k + ":") for x in items)
+                           for k in ("search", "wikipedia", "tech news")}, flush=True)
     key = os.getenv("YT_API_KEY")  # optional: popular Indian Shorts from the last 3 days
     if key:
         try:
