@@ -4,11 +4,12 @@ const ease=v=>{v=clamp(v);return v*v*(3-2*v)};
 const pop=v=>{v=clamp(v);return 1+2.7*Math.pow(v-1,3)+1.7*Math.pow(v-1,2)};   // overshoot
 const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
 
+let THEME=['#6fa8d6','#dcebd3','#d9b98a'];
 function workshop(){
-  box(16,.5,9,'#6fa8d6',[0,-.25,0],[0,0,0],{grid:true,round:.05});
+  box(16,.5,9,THEME[0],[0,-.25,0],[0,0,0],{grid:true,round:.05});
   box(16.4,.35,.5,'#c98a4b',[0,-.2,4.6]);
-  box(30,18,.4,'#dcebd3',[0,5,-5.2],[0,0,0],{round:.05});
-  box(9,4.6,.2,'#d9b98a',[0,3.6,-4.9]);
+  box(30,18,.4,THEME[1],[0,5,-5.2],[0,0,0],{round:.05});
+  box(9,4.6,.2,THEME[2],[0,3.6,-4.9]);
   for(let i=-8;i<=8;i++)for(let j=0;j<7;j++)add(cyl(.05,.05,.04),'#8a6a45',[i*.5,1.8+j*.55,-4.78],[Math.PI/2,0,0],{flat:true});
   // tools
   for(const [x,c] of [[-3.4,'#e4573d'],[-2.6,'#f2b33d'],[2.9,'#3d8fe4']]){box(.22,1.1,.18,c,[x,3.9,-4.65]);box(.1,.9,.1,'#b9c2cc',[x,2.95,-4.65])}
@@ -34,7 +35,7 @@ function robot(x,y,z,s,color,t,arms){ // little worker
   for(const d of [-.18,.18]){add(sphere(.085*s),'#23262f',[x+d*s,y+1.42*s,z+.34*s],[0,0,0],{flat:true});box(.2*s,.34*s,.25*s,'#3b4050',[x+d*s,y+.15*s,z])}
   const a=arms?Math.sin(t*9)*.7:0;for(const d of [-1,1])box(.16*s,.55*s,.18*s,color,[x+d*.48*s,y+.72*s,z+.1*s],[a*d,0,d*.35]);
 }
-function label(text,x,y,z,w,color,tilt=0){const tex=card('l'+text,512,160,(g,W,H)=>{g.fillStyle='#fff';g.font='bold 104px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(text,W/2,H/2+6)});
+function label(text,x,y,z,w,color,tilt=0){const tex=card('l'+text,512,160,(g,W,H)=>{g.fillStyle='#fff';g.font='bold 104px sans-serif';g.font='bold '+Math.min(120,104*460/g.measureText(text).width)+'px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(text,W/2,H/2+6)});
   box(w,w*.32,.14,color,[x,y,z],[tilt,0,0],{tex,round:.06})}
 // picture painted on the big screen: 16 x 20 tiles
 function paint(i,j){const dx=i-7.5,dy=j-12;if(Math.hypot(i-11.5,j-15)<2.3)return '#ffd23f';

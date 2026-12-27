@@ -11,14 +11,15 @@ permissions:
 jobs:
   make:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core fonts-freefont-ttf libfribidi0
-      - run: pip install numpy requests pillow edge-tts piper-tts google-api-python-client google-auth
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-liberation
+      - run: pip install numpy requests edge-tts piper-tts playwright google-api-python-client google-auth
+      - run: python -m playwright install --with-deps chromium
       - run: python main.py
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -28,8 +29,6 @@ jobs:
           PRIVACY: ${{ vars.PRIVACY }}
           MODE: ${{ github.event.schedule == '17 */3 * * *' && 'trend' || 'daily' }}
           MAX_PER_DAY: ${{ vars.MAX_PER_DAY }}
-          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
           YT_REFRESH_TOKEN_EN: ${{ secrets.YT_REFRESH_TOKEN_EN }}
           MAIN_LANGUAGE: ${{ vars.MAIN_LANGUAGE }}

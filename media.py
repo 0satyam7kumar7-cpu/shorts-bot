@@ -1,78 +1,39 @@
-"""Scene art, dramatic narration, music and sound effects."""
-import base64, io, os, re, subprocess, time, wave
+"""Narration, music and sound effects."""
+import base64, os, re, subprocess, time, wave
 
 import numpy as np
 import requests
-from PIL import Image
 
 SR = 44100
-STYLE = ("vibrant high quality 3D animated movie still, expressive funny characters, rich colors, soft cinematic "
-         "light, depth of field, clear foreground and background, cheerful mood, no text, no letters, no logos. ")
-
-
-def one_image(prompt):
-    """Cloudflare Workers AI: sharp vertical picture from FLUX.2 klein, FLUX schnell as backup."""
-    account, token = os.getenv("CF_ACCOUNT_ID"), os.getenv("CF_API_TOKEN")
-    base = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/black-forest-labs/"
-    auth = {"Authorization": f"Bearer {token}"}
-    text = (STYLE + prompt)[:2000]
-    for attempt in range(3):
-        try:
-            if attempt < 2:
-                r = requests.post(base + "flux-2-klein-4b", headers=auth, timeout=120,
-                                  files={"prompt": (None, text), "width": (None, "768"), "height": (None, "1344")})
-            else:
-                r = requests.post(base + "flux-1-schnell", headers=auth, timeout=90,
-                                  json={"prompt": text, "steps": 8})
-            r.raise_for_status()
-            data = base64.b64decode(r.json()["result"]["image"])
-            return Image.open(io.BytesIO(data)).convert("RGB")
-        except Exception as e:
-            print("image failed:", e, flush=True)
-            time.sleep(8)
-    return None
-
-
-def images(scenes):
-    """Two pictures per host line; bolt's reactions reuse the last pair."""
-    if not (os.getenv("CF_ACCOUNT_ID") and os.getenv("CF_API_TOKEN")):
-        print("No Cloudflare secrets: using plain backgrounds", flush=True)
-        return [(None, None)] * len(scenes)
-    out = []
-    for sc in scenes:
-        if sc.get("who") == "bolt" and out:
-            out.append((out[-1][1], out[-1][0]))
-            continue
-        first = one_image(sc.get("image") or sc["say"])
-        second = one_image(sc.get("image2") or sc.get("image") or sc["say"]) or first
-        out.append((first or second, second))
-    return out
-
-
 def dramatic_voice(scenes, tmp, lang):
     """Both characters in one Gemini TTS call, then cut at the pauses."""
-    styles = {"host": ("Hindi" if lang == "hi" else "English") + " comedy show host: cheerful, funny, energetic, fast",
+    styles = {"host": ("Hindi" if lang == "hi" else "English") + " science storyteller: curious, warm, energetic, brisk",
               "bolt": ("Hindi" if lang == "hi" else "English") + " cheeky little robot: giggly, surprised, playful"}
     voices = {"host": os.getenv("TTS_VOICE") or "Puck", "bolt": os.getenv("BOLT_VOICE") or "Leda"}
     parts = [{"text": s["say"] + " <long pause>",
               "speech_metadata": {"speaker": s.get("who", "host"), "style": styles.get(s.get("who"), styles["host"])}}
              for s in scenes]
     speakers = [{"speaker": k, "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": v}}} for k, v in voices.items()]
+    if len({s.get("who", "host") for s in scenes}) == 1:  # one narrator
+        config = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices["host"]}}}
+        for part in parts:
+            part["speech_metadata"].pop("speaker")
+    else:
+        config = {"multiSpeakerVoiceConfig": {"speakerVoiceConfigs": speakers}}
     for model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
         try:
             r = requests.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=300,
                 json={"contents": [{"role": "user", "parts": parts}],
-                      "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
-                          "multiSpeakerVoiceConfig": {"speakerVoiceConfigs": speakers}}}})
+                      "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": config}})
             if not r.ok:
                 raise RuntimeError(f"{r.status_code} {r.text[:200]}")
             full = tmp / "full.wav"
             full.write_bytes(base64.b64decode(
                 r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]))
             files = split(full, scenes, tmp)
-            print("Two-character voice made with", model, flush=True)
+            print("Voice made with", model, flush=True)
             return files
         except Exception as e:
             print(model, "failed:", e, flush=True)

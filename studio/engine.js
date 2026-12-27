@@ -56,7 +56,7 @@ const main=prog(VS,`in vec3 vn,wp;in vec2 vu;in vec4 sp;uniform vec3 col,eye;uni
 void main(){vec3 c=col;if(mode==1){vec4 t=texture(tex,vec2(vu.x,1.-vu.y));c=mix(col,t.rgb,t.a);} 
  if(mode==2){vec2 g=abs(fract(wp.xz*1.6)-.5);c=mix(col,col*1.22,step(.47,max(g.x,g.y)));}
  vec3 n=normalize(vn),l=normalize(vec3(.5,.9,.6));vec3 q=sp.xyz/sp.w*.5+.5;float lit=0.;
- for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){float d=texture(shadow,q.xy+vec2(x,y)/1600.).r;lit+=(q.z-.004<d||q.x<0.||q.x>1.||q.y<0.||q.y>1.)?1.:0.;}lit/=25.;
+ for(int x=-2;x<=1;x++)for(int y=-1;y<=1;y++){float d=texture(shadow,q.xy+vec2(x,y)/1100.).r;lit+=(q.z-.004<d||q.x<0.||q.x>1.||q.y<0.||q.y>1.)?1.:0.;}lit/=9.;
  float k=smoothstep(.02,.1,dot(n,l))*lit;float k2=smoothstep(.6,.68,dot(n,l))*lit;
  vec3 r=c*mix(vec3(.60,.58,.72),vec3(1.),k)+c*k2*.12;r+=pow(1.-max(dot(n,normalize(eye-wp)),0.),3.)*.14;
  o=vec4(mix(r,c*1.15,glow),1.);}`);
@@ -82,7 +82,7 @@ function render(cam,target,fov){
   const L=mul(ortho(9,1,40),lookAt([target[0]+6,target[1]+11,target[2]+7],target));
   const VP=mul(persp(fov,W/H,.1,80),lookAt(cam,target));
   const pass=(p,vp,grow,front)=>{gl.useProgram(p);gl.uniformMatrix4fv(U(p,'VP'),false,vp);gl.uniformMatrix4fv(U(p,'L'),false,L);
-    for(const it of items){if(grow&&it.flat)continue;gl.uniform1f(U(p,'grow'),grow);gl.uniformMatrix4fv(U(p,'M'),false,model(it.p,it.r));
+    for(const it of items){if(grow&&it.flat)continue;gl.uniform1f(U(p,'grow'),grow);gl.uniformMatrix4fv(U(p,'M'),false,it.pm?mul(it.pm,model(it.p,it.r)):model(it.p,it.r));
       if(p===main){gl.uniform3fv(U(p,'col'),it.col);gl.uniform1i(U(p,'mode'),it.tex?1:it.grid?2:0);gl.uniform1f(U(p,'glow'),it.glow||0);
         if(it.tex){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,it.tex)}}
       gl.bindVertexArray(it.m.v);gl.drawElements(gl.TRIANGLES,it.m.n,gl.UNSIGNED_INT,0)}};

@@ -3,18 +3,13 @@ import asyncio, json, math, os, random, re, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import requests
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-
-import anim
 import media
-import motion
 import trends
+from studio import render as studio
 
-W, H, FPS = 1080, 1920, 30
 MODELS = [os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), "gemini-3.5-flash-lite"]
 PRIVACY = os.getenv("PRIVACY") or "private"
-NICHE = os.getenv("NICHE", "popular fun topics: animals, food, games, cricket, football, films, cartoons, gadgets, space, everyday objects")
+NICHE = os.getenv("NICHE", "how everyday things work: technology, gadgets, internet, space, the body, money, food, sport, vehicles")
 HISTORY = Path("history.json")
 DAILY = Path("daily.json")
 MODE = os.getenv("MODE") or "daily"
@@ -22,7 +17,6 @@ MAX_PER_DAY = int(os.getenv("MAX_PER_DAY") or 3)
 SAFE = ("Light, cheerful and funny; never scary, dark or intimidating. Family-friendly only. Never religion, mythology, politics, elections, war, disasters, accidents, crime, deaths, health "
         "scares, gambling, adult themes, or stories centred on a real living person.")
 UA = {"User-Agent": "shorts-bot/1.0 (https://github.com/0satyam7kumar7-cpu/shorts-bot)"}
-FONTS = ["/usr/share/fonts/truetype/freefont/FreeSansBold.ttf"]
 
 
 def ask(prompt):
@@ -61,69 +55,60 @@ def wiki(title):
     return next(iter(r.json()["query"]["pages"].values())).get("extract", "")[:12000]
 
 
-FORMATS = {
-    "banter": "A funny banter: bolt has a silly wrong idea and host surprises him with the real answer.",
-    "top3": "A fun TOP 3 countdown (number 3, then 2, then number 1 is the best surprise). bolt reacts to each.",
-    "rather": "A WOULD YOU RATHER game for the viewer: two funny harmless choices, bolt picks, then a fun true twist.",
-    "guess": "A GUESS IT game: three quick clues that get easier, then the answer. bolt makes funny wrong guesses.",
-}
-GAMES = ("rather", "guess")  # these need no source article
+PROPS = ("gpu chip phone coins rocket brain train burger robot army screen bulb globe clock chart mystery trophy "
+         "books tree car football bat heart server battery magnifier lock").split()
+ACTIONS = "drop spin bounce grow shake fly".split()
 
 
-def write(lang, kind, topic, source):
+def write(lang, topic, source):
     spoken = ("simple everyday Hindi in Devanagari script (Hinglish words welcome)" if lang == "hi"
               else "simple, casual English")
-    facts = (f"Use ONLY facts in SOURCE.\nSOURCE ({topic}):\n{source}" if source else
-             f"Theme: {topic}. Every factual statement must be well established and true.")
-    return ask(
-        f"Write a 25-35 second YouTube Short with two cartoon characters: 'host' and 'bolt', a cheeky little robot. "
-        f"Format: {FORMATS[kind]} {SAFE} It must feel like entertainment, not a lesson. "
-        "Line 1 hooks in under 8 words. Short punchy lines, 9-11 lines, at most 80 words. "
-        "The end asks viewers to comment their answer or choice. "
-        f"'say' is spoken in {spoken}. 'caption', 'big', title and description are ALWAYS in English. "
-        "Exactly one line has \"countdown\": true (viewer guesses, counts 3, 2, 1) and the next has \"reveal\": true. "
-        'Return JSON: {"title": str (max 80 chars), "for_kids": bool (true if mainly aimed at children under 13), '
-        '"description": str, "tags": [str], "scenes": [{"who": "host" or "bolt", "countdown": bool, "reveal": bool, '
-        '"say": str, "caption": str (short English version of say), "big": str (1-3 English words), '
-        '"image": str (host lines: vivid funny action shot, in English), "image2": str (host lines: a different '
-        'close-up of the same moment)}]}. Never name or draw a real person or a copyrighted character in images.\n'
-        + facts)
+    s = ask(
+        f"Write a 30-40 second YouTube Short that explains one surprising thing about {topic}, shown as a 3D cartoon "
+        f"on a workshop table. Use ONLY facts in SOURCE. {SAFE} "
+        "8-10 short lines, at most 85 words. Line 1 is a curious hook. Explain with everyday comparisons "
+        "(a CPU is one smart worker, a GPU is an army of small ones). The last line leads back to line 1. "
+        f"Each line is one shot. 'say' is spoken in {spoken}. 'caption', labels, title and description are English. "
+        f"For each shot choose the object that best SHOWS the line. prop and prop2 must come from: {', '.join(PROPS)}. "
+        "prop2 is optional, only to compare two things. 'army' means many workers, 'mystery' a question box. "
+        f"action is one of: {', '.join(ACTIONS)}. Use many different props. "
+        'Return JSON: {"title": str (max 80 chars), "for_kids": bool, "description": str, "tags": [str], "scenes": '
+        '[{"say": str, "caption": str, "key": str (one important word from caption), "prop": str, "prop2": str, '
+        '"action": str, "label": str (max 10 chars, may be empty), "label2": str}]}\n'
+        f"SOURCE ({topic}):\n{source}")
+    for x in s.get("scenes", []):
+        x["who"] = "host"
+    return s
 
 
 def make_script(done, lang):
-    kind = list(FORMATS)[(len(done) // 2) % len(FORMATS)]
     feed = trends.trending(UA, lang)
     topics = []
     if feed:
         topics = ask(f"TRENDING NOW (youtube lines show popular styles; never copy them):\n{chr(10).join(feed)}\n\n"
-                     f"Pick up to 5 that would make a FUN entertaining video. {SAFE} For each give the exact English "
+                     f"Pick up to 5 that would make a fascinating how-it-works video. {SAFE} For each give the exact English "
                      f"Wikipedia article title of the subject. Skip: {done[-200:]}. "
                      "Return a JSON list of strings, best first; [] if none are suitable.")
-    print("Language:", lang, "Format:", kind, "Trending picks:", topics, flush=True)
+    print("Language:", lang, "Trending picks:", topics, flush=True)
     if MODE != "trend":
-        extra = ask(f"Niche: {NICHE}. Suggest 6 specific English Wikipedia article titles that would be fun. "
+        extra = ask(f"Niche: {NICHE}. Suggest 6 specific English Wikipedia article titles that would make a great how-it-works video. "
                     f"{SAFE} Avoid: {done[-200:]}. Return a JSON list of strings.")
         random.shuffle(extra)
         topics += extra
     for topic in topics:
-        source = ""
-        if kind not in GAMES:
-            source = wiki(topic)
-            if len(source) < 2000:
-                continue
-        if topic in done:
+        source = wiki(topic)
+        if len(source) < 2000 or topic in done:
             continue
-        s = write(lang, kind, topic, source)
+        s = write(lang, topic, source)
         lines = [s.get("title")] + [(x.get("say"), x.get("caption")) for x in s.get("scenes", [])]
         check = ask("Check this script. Ignore questions, jokes and choices. Is every factual claim true"
-                    + (" and supported by SOURCE" if source else " and any riddle answer correct")
+                    + (" and supported by SOURCE (simple comparisons are fine)")
                     + f', and is it all cheerful and family-friendly? Return JSON {{"ok": bool, "problems": [str]}}.\n'
                     f"SCRIPT: {json.dumps(lines, ensure_ascii=False)}\nSOURCE: {source}")
         if check.get("ok") is True and s.get("scenes"):
             s["topic"] = topic
-            if source:
-                s["description"] += f"\n\nSource: https://en.wikipedia.org/wiki/{topic.replace(' ', '_')} (CC BY-SA 4.0)"
-            s["description"] += "\nAI voice; pictures are AI-generated illustrations. #Shorts"
+            s["description"] += f"\n\nSource: https://en.wikipedia.org/wiki/{topic.replace(' ', '_')} (CC BY-SA 4.0)"
+            s["description"] += "\nAI voice; 3D animation made with code. #Shorts"
             return s
         print("Rejected", topic, check.get("problems"))
     if MODE == "trend":
@@ -169,177 +154,22 @@ def speak_offline(scenes, tmp, lang):
     return files
 
 
-def font(size):
-    for f in FONTS:
-        if Path(f).exists():
-            return ImageFont.truetype(f, size)
-    return ImageFont.load_default(size)
-
-
-def wrap(d, text, f, width):
-    lines, line = [], ""
-    for word in text.split():
-        test = f"{line} {word}".strip()
-        if line and d.textlength(test, font=f) > width:
-            lines.append(line)
-            line = word
-        else:
-            line = test
-    return lines + [line]
-
-
-def fit(d, text, size, width, max_lines):
-    while True:
-        f = font(size)
-        lines = wrap(d, text, f, width)
-        if size <= 30 or (len(lines) <= max_lines and all(d.textlength(x, font=f) <= width for x in lines)):
-            return f, lines
-        size -= 6
-
-
-PALETTES = [((13, 17, 38), (255, 196, 0)), ((8, 40, 36), (80, 240, 170)),
-            ((40, 10, 30), (255, 110, 130)), ((10, 25, 50), (90, 200, 255))]
-
-
-def frame(scene, i, n, t, dur, total_t, total, pal):
-    bg, accent = pal
-    im = Image.new("RGB", (W, H), bg)
-    d = ImageDraw.Draw(im)
-    faint = tuple(int(b * .82 + a * .18) for b, a in zip(bg, accent))
-    for k in range(7):  # drifting rings
-        x = (k * 397 + total_t * (20 + k * 7)) % (W + 400) - 200
-        y = (k * 613) % H + math.sin(total_t + k) * 60
-        r = 60 + k * 25
-        d.ellipse([x - r, y - r, x + r, y + r], outline=faint, width=5)
-    ease = 1 - (1 - min(t / .35, 1)) ** 3
-    f, lines = fit(d, scene["big"].upper(), 190, 920, 3)
-    y = 600 - len(lines) * f.size * .55 + (1 - ease) * 120
-    for line in lines:
-        d.text((W / 2, y), line, font=f, fill=accent, anchor="ma")
-        y += f.size * 1.1
-    d.rounded_rectangle([W / 2 - 200 * ease, 900, W / 2 + 200 * ease, 914], 7, fill=accent)
-    # captions: highlight the word being spoken (timing estimated by word length)
-    words = scene["say"].split()
-    weights = [len(w) + 2 for w in words]
-    goal, acc, current = t / dur * sum(weights), 0, len(words) - 1
-    for k, wt in enumerate(weights):
-        acc += wt
-        if acc >= goal:
-            current = k
-            break
-    f, lines = fit(d, scene["say"], 72, 900, 5)
-    y, k = 1040, 0
-    for line in lines:
-        x = (W - d.textlength(line, font=f)) / 2
-        for word in line.split():
-            d.text((x, y), word, font=f, fill=accent if k == current else (255, 255, 255))
-            x += d.textlength(word + " ", font=f)
-            k += 1
-        y += f.size * 1.35
-    d.rectangle([0, 0, W * total_t / total, 14], fill=accent)
-    return im
-
-
-def overlay(im, scene, t, dur, total_t, total, level, index, last):
-    """Captions, countdown, answer card and characters on top of the moving picture."""
-    d = ImageDraw.Draw(im)
-    who = scene.get("who", "host")
-    accent = anim.BOLT_COLOR if who == "bolt" else anim.HOST_COLOR
-    revealed = bool(scene.get("reveal"))
-    if index == 0 or revealed:
-        pop = 1 + .35 * max(0, 1 - t * 6)
-        f, lines = fit(d, scene["big"].upper(), int(130 * pop), 960, 2)
-        for n, line in enumerate(lines):
-            d.text((W / 2, 330 + n * f.size * 1.15), line, font=f, fill=accent, anchor="mm",
-                   stroke_width=12, stroke_fill=(20, 20, 40))
-    if scene.get("countdown") and t > dur * .4:
-        step = (t - dur * .4) / (dur * .6) * 3
-        number = str(max(1, 3 - int(step)))
-        d.text((W / 2, 640), number, font=font(int(300 + 120 * (1 - step % 1))), fill=(255, 255, 255),
-               anchor="mm", stroke_width=16, stroke_fill=(120, 60, 230))
-    words = scene.get("caption", scene["say"]).upper().split()
-    weights = [len(w) + 2 for w in words]
-    goal, acc, current = t / dur * sum(weights), 0, len(words) - 1
-    for n, wt in enumerate(weights):
-        acc += wt
-        if acc >= goal:
-            current = n
-            break
-    start = current // 3 * 3  # three words at a time, popping in
-    age = t - dur * sum(weights[:start]) / sum(weights)
-    f, lines = fit(d, " ".join(words[start:start + 3]), int(90 * (1 + .22 * max(0, 1 - age * 8))), 940, 2)
-    y, n = 1150, start
-    for line in lines:
-        x = (W - d.textlength(line, font=f)) / 2
-        for word in line.split():
-            if n == current:
-                box = d.textbbox((x, y), word, font=f)
-                d.rounded_rectangle([box[0] - 16, box[1] - 14, box[2] + 16, box[3] + 16], 24, fill=accent)
-                d.text((x, y), word, font=f, fill=(20, 20, 40))
-            else:
-                d.text((x, y), word, font=f, fill=(255, 255, 255), stroke_width=9, stroke_fill=(20, 20, 40))
-            x += d.textlength(word + " ", font=f)
-            n += 1
-        y += f.size * 1.35
-    if last or revealed:
-        anim.confetti(d, t, W)
-    anim.cast(d, total_t, level, who, who == "bolt" and t < 1.2)
-    d.rectangle([0, 0, W * total_t / total, 14], fill=accent)
-    return im
-
-
-def render(scenes, audio, out, tmp, art=None):
-    """art: one (picture A, picture B) pair per scene."""
+def render(scenes, audio, out, tmp, theme):
     lengths = [duration(a) for a in audio]
-    total, done, pal = sum(lengths), 0.0, random.choice(PALETTES)
-    # join narration
     inputs = [x for a in audio for x in ("-i", str(a))]
-    joined = tmp / "voice.wav"
+    joined, mixed = tmp / "voice.wav", tmp / "mix.wav"
     subprocess.run(["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex",
                     f"concat=n={len(audio)}:v=0:a=1", str(joined)], check=True)
-    mixed = tmp / "mix.wav"
     media.soundtrack(joined, lengths, mixed, scenes)
-    raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(joined), "-f", "f32le",
-                                   "-ac", "1", "-ar", str(FPS * 200), "-"])
-    wave_data = np.frombuffer(raw, np.float32)
-    chunks = wave_data[:len(wave_data) // 200 * 200].reshape(-1, 200)
-    levels = np.sqrt((chunks ** 2).mean(axis=1))
-    levels = np.clip(levels / max(np.percentile(levels, 95), 1e-6), 0, 1)
-    art = art or [(None, None)] * len(scenes)
-    flat = motion.prepare([x for pair in art for x in pair])
-    layers = [flat[i:i + 2] for i in range(0, len(flat), 2)]
-    enc = subprocess.Popen(
-        ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
-         "-r", str(FPS), "-i", "-", "-i", str(mixed), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", str(out)],
-        stdin=subprocess.PIPE)
-    frames, previous, outgoing, shot_id = 0, None, None, None
-    for i, (sc, dur) in enumerate(zip(scenes, lengths)):
-        end = round((done + dur) * FPS)
-        while frames < end:
-            now = frames / FPS
-            t = max(now - done, 0)
-            half = dur / 2
-            b = int(t >= half and layers[i][1] is not layers[i][0])
-            layer = layers[i][b]
-            if layer:
-                if id(layer) != shot_id:  # new picture: swipe from the last one
-                    outgoing, shot_id, changed = previous, id(layer), now
-                k = min((t - b * half) / half, 1) if layers[i][1] is not layers[i][0] else min(t / dur, 1)
-                punch = .12 * max(0, 1 - t * 3) if sc.get("reveal") else 0
-                previous = motion.view(layer, k, i * 2 + b, punch)
-                swipe = (now - changed) / .22
-                im = motion.whip(outgoing, previous, swipe) if outgoing and swipe < 1 else previous.copy()
-                level = float(levels[min(frames, len(levels) - 1)])
-                im = overlay(im, sc, t, dur, now, total, level, i, i == len(scenes) - 1)
-            else:
-                im = frame(sc, i, len(scenes), t, dur, now, total, pal)
-            enc.stdin.write(im.tobytes())
-            frames += 1
-        done += dur
-    enc.stdin.close()
-    if enc.wait():
-        raise RuntimeError("ffmpeg failed")
+    shots = []
+    for sc, length in zip(scenes, lengths):
+        shot = {k: str(sc.get(k) or "") for k in ("caption", "key", "prop", "prop2", "action", "label", "label2")}
+        shot["label"], shot["label2"] = shot["label"][:12].upper(), shot["label2"][:12].upper()
+        shot["prop"] = shot["prop"] if shot["prop"] in PROPS else "mystery"
+        shot["prop2"] = shot["prop2"] if shot["prop2"] in PROPS else ""
+        shot["d"] = length
+        shots.append(shot)
+    studio.render({"theme": theme, "shots": shots}, mixed, out)
 
 
 def upload(path, s, token):
@@ -363,7 +193,7 @@ def upload(path, s, token):
 def to_hindi(script):
     """Same video for the Hindi channel: new voice lines, same pictures and English captions."""
     lines = [x["say"] for x in script["scenes"]]
-    t = ask("Adapt this comedy script for Indian viewers. Keep every fact and the same number of lines. "
+    t = ask("Adapt this explainer script for Indian viewers. Keep every fact and the same number of lines. "
             "Lines must be casual spoken Hindi in Devanagari (Hinglish words welcome). Also give a title and "
             "description in Hinglish using English letters. Return JSON "
             '{"lines": [str], "title": str, "description": str}.\n'
@@ -372,7 +202,7 @@ def to_hindi(script):
         raise ValueError("translation changed the number of lines")
     scenes = [dict(x, say=say) for x, say in zip(script["scenes"], t["lines"])]
     credits = script["description"][script["description"].find("\n\nSource:"):] \
-        if "\n\nSource:" in script["description"] else "\nAI voice; pictures are AI-generated illustrations. #Shorts"
+        if "\n\nSource:" in script["description"] else "\nAI voice; 3D animation made with code. #Shorts"
     return dict(script, scenes=scenes, title=t["title"], description=t["description"] + credits)
 
 
@@ -398,7 +228,7 @@ def main():
     if not s:
         print("No suitable trend right now")
         return
-    art, uploaded, failed = media.images(s["scenes"]), 0, []
+    uploaded, failed = 0, []
     for lang, token in channels:
         try:
             version = to_hindi(s) if lang == "hi" and base_lang == "en" else s
@@ -407,7 +237,7 @@ def main():
                 audio = (media.dramatic_voice(version["scenes"], tmp, lang)
                          or asyncio.run(speak(version["scenes"], tmp, lang)))
                 out = tmp / "short.mp4"
-                render(version["scenes"], audio, out, tmp, art)
+                render(version["scenes"], audio, out, tmp, len(done))
                 print("Uploading the", lang, "video", flush=True)
                 upload(out, version, token)
             uploaded += 1
