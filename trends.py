@@ -6,10 +6,11 @@ import xml.etree.ElementTree as ET
 import requests
 
 
-def trending(headers):
+def trending(headers, lang):
+    region = "IN" if lang == "hi" else "US"
     items = []
     try:
-        r = requests.get("https://trends.google.com/trending/rss?geo=IN", headers=headers, timeout=30)
+        r = requests.get(f"https://trends.google.com/trending/rss?geo={region}", headers=headers, timeout=30)
         r.raise_for_status()
         for item in ET.fromstring(r.content).iter("item"):
             news = [e.text for e in item.iter() if e.tag.endswith("news_item_title") and e.text]
@@ -18,7 +19,7 @@ def trending(headers):
         print("Google Trends failed:", e, flush=True)
     try:
         day = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)
-        r = requests.get("https://wikimedia.org/api/rest_v1/metrics/pageviews/top/hi.wikipedia/all-access/"
+        r = requests.get(f"https://wikimedia.org/api/rest_v1/metrics/pageviews/top/{lang}.wikipedia/all-access/"
                          f"{day:%Y/%m/%d}", headers=headers, timeout=30)
         r.raise_for_status()
         for a in r.json()["items"][0]["articles"][:60]:
@@ -31,8 +32,8 @@ def trending(headers):
         try:
             since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=3)
             r = requests.get("https://www.googleapis.com/youtube/v3/search", timeout=30, params={
-                "key": key, "part": "snippet", "q": "facts hindi #shorts", "type": "video",
-                "videoDuration": "short", "order": "viewCount", "regionCode": "IN", "relevanceLanguage": "hi",
+                "key": key, "part": "snippet", "q": "funny hindi #shorts" if lang == "hi" else "funny facts quiz #shorts", "type": "video",
+                "videoDuration": "short", "order": "viewCount", "regionCode": region, "relevanceLanguage": lang,
                 "publishedAfter": since.strftime("%Y-%m-%dT%H:%M:%SZ"), "maxResults": 25})
             r.raise_for_status()
             items += ["youtube: " + x["snippet"]["title"] for x in r.json()["items"]]

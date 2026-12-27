@@ -8,18 +8,18 @@ from PIL import Image, ImageDraw, ImageFont
 
 import anim
 import media
+import motion
 import trends
 
 W, H, FPS = 1080, 1920, 30
-VOICE = os.getenv("VOICE", "hi-IN-MadhurNeural")
 MODELS = [os.getenv("GEMINI_MODEL", "gemini-3.8-flash"), "gemini-3.5-flash-lite"]
 PRIVACY = os.getenv("PRIVACY") or "private"
-NICHE = os.getenv("NICHE", "mixed surprising facts Indian viewers love: India, space, science, animals, technology, cricket, films, history, mysteries, money")
+NICHE = os.getenv("NICHE", "popular fun topics: animals, food, games, cricket, football, films, cartoons, gadgets, space, everyday objects")
 HISTORY = Path("history.json")
 DAILY = Path("daily.json")
 MODE = os.getenv("MODE") or "daily"
 MAX_PER_DAY = int(os.getenv("MAX_PER_DAY") or 3)
-SAFE = ("Family-friendly only. Never politics, elections, war, disasters, accidents, crime, deaths, health "
+SAFE = ("Light, cheerful and funny; never scary, dark or intimidating. Family-friendly only. Never religion, mythology, politics, elections, war, disasters, accidents, crime, deaths, health "
         "scares, gambling, adult themes, or stories centred on a real living person.")
 UA = {"User-Agent": "shorts-bot/1.0 (https://github.com/0satyam7kumar7-cpu/shorts-bot)"}
 FONTS = ["/usr/share/fonts/truetype/freefont/FreeSansBold.ttf"]
@@ -61,49 +61,74 @@ def wiki(title):
     return next(iter(r.json()["query"]["pages"].values())).get("extract", "")[:12000]
 
 
-def make_script(done):
-    feed = trends.trending(UA)
+FORMATS = {
+    "banter": "A funny banter: bolt has a silly wrong idea and host surprises him with the real answer.",
+    "top3": "A fun TOP 3 countdown (number 3, then 2, then number 1 is the best surprise). bolt reacts to each.",
+    "rather": "A WOULD YOU RATHER game for the viewer: two funny harmless choices, bolt picks, then a fun true twist.",
+    "guess": "A GUESS IT game: three quick clues that get easier, then the answer. bolt makes funny wrong guesses.",
+}
+GAMES = ("rather", "guess")  # these need no source article
+
+
+def write(lang, kind, topic, source):
+    spoken = ("simple everyday Hindi in Devanagari script (Hinglish words welcome)" if lang == "hi"
+              else "simple, casual English")
+    facts = (f"Use ONLY facts in SOURCE.\nSOURCE ({topic}):\n{source}" if source else
+             f"Theme: {topic}. Every factual statement must be well established and true.")
+    return ask(
+        f"Write a 25-35 second YouTube Short with two cartoon characters: 'host' and 'bolt', a cheeky little robot. "
+        f"Format: {FORMATS[kind]} {SAFE} It must feel like entertainment, not a lesson. "
+        "Line 1 hooks in under 8 words. Short punchy lines, 9-11 lines, at most 80 words. "
+        "The end asks viewers to comment their answer or choice. "
+        f"'say' is spoken in {spoken}. 'caption', 'big', title and description are ALWAYS in English. "
+        "Exactly one line has \"countdown\": true (viewer guesses, counts 3, 2, 1) and the next has \"reveal\": true. "
+        'Return JSON: {"title": str (max 80 chars), "for_kids": bool (true if mainly aimed at children under 13), '
+        '"description": str, "tags": [str], "scenes": [{"who": "host" or "bolt", "countdown": bool, "reveal": bool, '
+        '"say": str, "caption": str (short English version of say), "big": str (1-3 English words), '
+        '"image": str (host lines: vivid funny action shot, in English), "image2": str (host lines: a different '
+        'close-up of the same moment)}]}. Never name or draw a real person or a copyrighted character in images.\n'
+        + facts)
+
+
+def make_script(done, lang):
+    kind = list(FORMATS)[(len(done) // 2) % len(FORMATS)]
+    feed = trends.trending(UA, lang)
     topics = []
     if feed:
-        topics = ask(f"TRENDING IN INDIA TODAY (youtube lines show which styles are popular; never copy them):\n{chr(10).join(feed)}\n\nPick up to 5 that would make a fun, surprising fact "
-                     f"video for Indian viewers. {SAFE} For each give the exact English Wikipedia article "
-                     f"title about the subject. Skip these already used: {done[-200:]}. "
+        topics = ask(f"TRENDING NOW (youtube lines show popular styles; never copy them):\n{chr(10).join(feed)}\n\n"
+                     f"Pick up to 5 that would make a FUN entertaining video. {SAFE} For each give the exact English "
+                     f"Wikipedia article title of the subject. Skip: {done[-200:]}. "
                      "Return a JSON list of strings, best first; [] if none are suitable.")
-    print("Trending picks:", topics, flush=True)
-    if MODE != "trend":  # the 7 PM video always goes out, so add evergreen ideas as backup
-        extra = ask(f"Niche: {NICHE}. Suggest 6 specific English Wikipedia article titles with a surprising "
-                    f"story. {SAFE} Avoid: {done[-200:]}. Return a JSON list of strings.")
+    print("Language:", lang, "Format:", kind, "Trending picks:", topics, flush=True)
+    if MODE != "trend":
+        extra = ask(f"Niche: {NICHE}. Suggest 6 specific English Wikipedia article titles that would be fun. "
+                    f"{SAFE} Avoid: {done[-200:]}. Return a JSON list of strings.")
         random.shuffle(extra)
         topics += extra
-    for title in topics:
-        source = wiki(title)
-        if title in done or len(source) < 2000:
+    for topic in topics:
+        source = ""
+        if kind not in GAMES:
+            source = wiki(topic)
+            if len(source) < 2000:
+                continue
+        if topic in done:
             continue
-        s = ask(
-            "Write a 30-40 second Hindi YouTube Short for Indian viewers as a lively chat between two cartoon characters, using ONLY facts in SOURCE. "
-            "'host' tells the story; 'bolt' is a curious little robot who reacts and asks short questions ('Wait, what?!'). "
-            "bolt never states facts. host has the first line; bolt has 2-3 short lines. "
-            "Every 'say', 'big' and the title must be in simple spoken Hindi in Devanagari script (common English words are fine, written in Devanagari). "
-            "Build suspense: (1) host opens with a shocking but true claim or mystery, no date or year; "
-            "(2) host raises the stakes but holds back the answer; (3) bolt reacts in shock; "
-            "(4) one bolt line with \"countdown\": true asks the viewer to guess and counts तीन, दो, एक; "
-            "(5) the next host line has \"reveal\": true and gives the surprising answer; (6) bolt gives a big reaction. "
-            "Never exaggerate beyond SOURCE. The last sentence should lead naturally back into sentence 1 so the video loops. "
-            "8-10 lines, at most 85 words in total. No 'did you know'. " + SAFE + " "
-            'Return JSON: {"title": str (max 80 chars), "for_kids": bool (true if the subject or style is mainly aimed at children under 13), "description": str, "tags": [str], '
-            '"scenes": [{"who": "host" or "bolt", "countdown": bool, "reveal": bool, "say": str, "big": str (a number or 1-3 word label from that sentence), "image": str (a vivid description of the exact action in that sentence: who, what they are doing, place (use Indian settings and people where it fits), era, lighting; written in English; never name or depict a real identifiable person; no text in the picture)}]}\n'
-            f"SOURCE ({title}):\n{source}")
-        check = ask('Fact-check. Ignore questions and exclamations. Is every claim in SCRIPT supported by SOURCE? Return JSON {"ok": bool, "problems": [str]}.\n'
-                    f"SCRIPT: {json.dumps([s.get('title')] + [x.get('say') for x in s.get('scenes', [])])}\nSOURCE: {source}")
+        s = write(lang, kind, topic, source)
+        lines = [s.get("title")] + [(x.get("say"), x.get("caption")) for x in s.get("scenes", [])]
+        check = ask("Check this script. Ignore questions, jokes and choices. Is every factual claim true"
+                    + (" and supported by SOURCE" if source else " and any riddle answer correct")
+                    + f', and is it all cheerful and family-friendly? Return JSON {{"ok": bool, "problems": [str]}}.\n'
+                    f"SCRIPT: {json.dumps(lines, ensure_ascii=False)}\nSOURCE: {source}")
         if check.get("ok") is True and s.get("scenes"):
-            s["topic"] = title
-            s["description"] += (f"\n\nSource: https://en.wikipedia.org/wiki/{title.replace(' ', '_')}"
-                                 " (CC BY-SA 4.0)\nAI voice; pictures are AI-generated illustrations, not real footage. #Shorts #Hindi #Facts")
+            s["topic"] = topic
+            if source:
+                s["description"] += f"\n\nSource: https://en.wikipedia.org/wiki/{topic.replace(' ', '_')} (CC BY-SA 4.0)"
+            s["description"] += "\nAI voice; pictures are AI-generated illustrations. #Shorts"
             return s
-        print("Rejected", title, check.get("problems"))
+        print("Rejected", topic, check.get("problems"))
     if MODE == "trend":
         return None
-    raise RuntimeError("No script passed the fact check; nothing uploaded.")
+    raise RuntimeError("No script passed the check; nothing uploaded.")
 
 
 def duration(path):
@@ -112,26 +137,28 @@ def duration(path):
     return float(out)
 
 
-async def speak(scenes, tmp):
+async def speak(scenes, tmp, lang):
     import edge_tts
+    host, bolt = (("hi-IN-MadhurNeural", "hi-IN-SwaraNeural") if lang == "hi"
+                  else ("en-US-AndrewNeural", "en-US-AnaNeural"))
     for attempt in range(3):
         try:
             files = []
             for i, sc in enumerate(scenes):
                 f = tmp / f"{i}.mp3"
-                voice = "hi-IN-SwaraNeural" if sc.get("who") == "bolt" else VOICE
-                await edge_tts.Communicate(sc["say"], voice, rate="+8%").save(str(f))
+                voice = bolt if sc.get("who") == "bolt" else host
+                await edge_tts.Communicate(sc["say"], voice, rate="+10%").save(str(f))
                 files.append(f)
             return files
         except Exception as e:  # unofficial service: any failure is retried
             print("edge-tts failed:", e, flush=True)
             await asyncio.sleep(15 * (attempt + 1))
-    return speak_offline(scenes, tmp)
+    return speak_offline(scenes, tmp, lang)
 
 
-def speak_offline(scenes, tmp):
+def speak_offline(scenes, tmp, lang):
     """Backup voice (Piper) that runs on the GitHub machine itself."""
-    voice = "hi_IN-pratham-medium"
+    voice = "hi_IN-pratham-medium" if lang == "hi" else "en_US-ljspeech-medium"
     subprocess.run([sys.executable, "-m", "piper.download_voices", voice, "--data-dir", str(tmp)], check=True)
     files = []
     for i, sc in enumerate(scenes):
@@ -213,48 +240,24 @@ def frame(scene, i, n, t, dur, total_t, total, pal):
     return im
 
 
-def shot(art, scene, t, dur, total_t, total, accent, index, level, last):
-    """Moving camera over the scene picture: two shots per scene, plus captions."""
-    half = dur / 2
-    second = t >= half
-    k = min((t - half if second else t) / half, 1)
-    zoom = 1.32 - .1 * k if second else 1.02 + .12 * k
-    height = art.height / zoom
-    width = height * W / H
-    drift = (k - .5) * (art.width - width) * .5 * (1 if (index + second) % 2 else -1)
-    cx = art.width / 2 + drift
-    cy = art.height * (.45 if second else .5)
-    cy = min(max(cy, height / 2), art.height - height / 2)
-    im = art.resize((W, H), Image.BILINEAR, box=(cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2))
-    if t < .12:  # flash on each cut
-        im = Image.blend(im, Image.new("RGB", (W, H), (255, 255, 255)), (.12 - t) * 4)
-    who = scene.get("who", "host")
-    if index == 0 and t < .5:  # shake on the hook
-        im = im.rotate(math.sin(t * 60) * 2 * (.5 - t), resample=Image.BILINEAR, center=(W / 2, H / 2))
-    shocked = bool(scene.get("reveal")) and t < 1.3
-    if shocked:  # punch-in, shake and flash on the answer
-        punch = max(0, 1 - t / .5)
-        cw, ch = W / (1 + .25 * punch), H / (1 + .25 * punch)
-        dx = math.sin(t * 70) * 25 * punch
-        left, top = (W - cw) / 2 + dx * .3, (H - ch) / 2
-        im = im.resize((W, H), Image.BILINEAR, box=(left, top, left + cw, top + ch))
+def overlay(im, scene, t, dur, total_t, total, level, index, last):
+    """Captions, countdown, answer card and characters on top of the moving picture."""
     d = ImageDraw.Draw(im)
-    if scene.get("countdown") and t > dur * .4:
-        number = str(max(1, 3 - int((t - dur * .4) / (dur * .6) * 3)))
-        d.text((W / 2, 620), number, font=font(420), fill=(255, 255, 255), anchor="mm",
-               stroke_width=18, stroke_fill=(220, 30, 60))
-    if shocked:
-        f, lines = fit(d, scene["big"], 170, 940, 2)
-        for n, line in enumerate(lines):
-            d.text((W / 2, 420 + n * f.size * 1.2), line, font=f, fill=(255, 255, 255), anchor="ma",
-                   stroke_width=16, stroke_fill=(220, 30, 60))
+    who = scene.get("who", "host")
     accent = anim.BOLT_COLOR if who == "bolt" else anim.HOST_COLOR
-    if index == 0:
-        f, lines = fit(d, scene["big"].upper(), 150, 940, 2)
+    revealed = bool(scene.get("reveal"))
+    if index == 0 or revealed:
+        pop = 1 + .35 * max(0, 1 - t * 6)
+        f, lines = fit(d, scene["big"].upper(), int(130 * pop), 960, 2)
         for n, line in enumerate(lines):
-            d.text((W / 2, 260 + n * f.size * 1.1 - 80 * max(0, 1 - t * 4)), line, font=f, fill=accent, anchor="ma",
-                   stroke_width=10, stroke_fill=(0, 0, 0))
-    words = scene["say"].upper().split()
+            d.text((W / 2, 330 + n * f.size * 1.15), line, font=f, fill=accent, anchor="mm",
+                   stroke_width=12, stroke_fill=(20, 20, 40))
+    if scene.get("countdown") and t > dur * .4:
+        step = (t - dur * .4) / (dur * .6) * 3
+        number = str(max(1, 3 - int(step)))
+        d.text((W / 2, 640), number, font=font(int(300 + 120 * (1 - step % 1))), fill=(255, 255, 255),
+               anchor="mm", stroke_width=16, stroke_fill=(120, 60, 230))
+    words = scene.get("caption", scene["say"]).upper().split()
     weights = [len(w) + 2 for w in words]
     goal, acc, current = t / dur * sum(weights), 0, len(words) - 1
     for n, wt in enumerate(weights):
@@ -262,25 +265,31 @@ def shot(art, scene, t, dur, total_t, total, accent, index, level, last):
         if acc >= goal:
             current = n
             break
-    start = current // 3 * 3  # show three words at a time
-    f, lines = fit(d, " ".join(words[start:start + 3]), 96, 920, 2)
-    y, n = 1080, start
+    start = current // 3 * 3  # three words at a time, popping in
+    age = t - dur * sum(weights[:start]) / sum(weights)
+    f, lines = fit(d, " ".join(words[start:start + 3]), int(90 * (1 + .22 * max(0, 1 - age * 8))), 940, 2)
+    y, n = 1150, start
     for line in lines:
         x = (W - d.textlength(line, font=f)) / 2
         for word in line.split():
-            d.text((x, y), word, font=f, fill=accent if n == current else (255, 255, 255),
-                   stroke_width=9, stroke_fill=(0, 0, 0))
+            if n == current:
+                box = d.textbbox((x, y), word, font=f)
+                d.rounded_rectangle([box[0] - 16, box[1] - 14, box[2] + 16, box[3] + 16], 24, fill=accent)
+                d.text((x, y), word, font=f, fill=(20, 20, 40))
+            else:
+                d.text((x, y), word, font=f, fill=(255, 255, 255), stroke_width=9, stroke_fill=(20, 20, 40))
             x += d.textlength(word + " ", font=f)
             n += 1
-        y += f.size * 1.25
-    if last:
+        y += f.size * 1.35
+    if last or revealed:
         anim.confetti(d, t, W)
-    anim.cast(d, total_t, level, who, who == "bolt" or shocked)
+    anim.cast(d, total_t, level, who, who == "bolt" and t < 1.2)
     d.rectangle([0, 0, W * total_t / total, 14], fill=accent)
     return im
 
 
 def render(scenes, audio, out, tmp, art=None):
+    """art: one (picture A, picture B) pair per scene."""
     lengths = [duration(a) for a in audio]
     total, done, pal = sum(lengths), 0.0, random.choice(PALETTES)
     # join narration
@@ -296,21 +305,33 @@ def render(scenes, audio, out, tmp, art=None):
     chunks = wave_data[:len(wave_data) // 200 * 200].reshape(-1, 200)
     levels = np.sqrt((chunks ** 2).mean(axis=1))
     levels = np.clip(levels / max(np.percentile(levels, 95), 1e-6), 0, 1)
-    art = [a.resize((2048, 2048), Image.LANCZOS) if a else None for a in (art or [None] * len(scenes))]
+    art = art or [(None, None)] * len(scenes)
+    flat = motion.prepare([x for pair in art for x in pair])
+    layers = [flat[i:i + 2] for i in range(0, len(flat), 2)]
     enc = subprocess.Popen(
         ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
-         "-r", str(FPS), "-i", "-", "-i", str(mixed), "-c:v", "libx264", "-preset", "veryfast",
+         "-r", str(FPS), "-i", "-", "-i", str(mixed), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
          "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest", str(out)],
         stdin=subprocess.PIPE)
-    frames = 0
+    frames, previous, outgoing, shot_id = 0, None, None, None
     for i, (sc, dur) in enumerate(zip(scenes, lengths)):
         end = round((done + dur) * FPS)
         while frames < end:
             now = frames / FPS
             t = max(now - done, 0)
-            if art[i]:
+            half = dur / 2
+            b = int(t >= half and layers[i][1] is not layers[i][0])
+            layer = layers[i][b]
+            if layer:
+                if id(layer) != shot_id:  # new picture: swipe from the last one
+                    outgoing, shot_id, changed = previous, id(layer), now
+                k = min((t - b * half) / half, 1) if layers[i][1] is not layers[i][0] else min(t / dur, 1)
+                punch = .12 * max(0, 1 - t * 3) if sc.get("reveal") else 0
+                previous = motion.view(layer, k, i * 2 + b, punch)
+                swipe = (now - changed) / .22
+                im = motion.whip(outgoing, previous, swipe) if outgoing and swipe < 1 else previous.copy()
                 level = float(levels[min(frames, len(levels) - 1)])
-                im = shot(art[i], sc, t, dur, now, total, pal[1], i, level, i == len(scenes) - 1)
+                im = overlay(im, sc, t, dur, now, total, level, i, i == len(scenes) - 1)
             else:
                 im = frame(sc, i, len(scenes), t, dur, now, total, pal)
             enc.stdin.write(im.tobytes())
@@ -351,13 +372,14 @@ def main():
     if MODE == "trend" and made >= MAX_PER_DAY - 1:  # keep one slot for 7 PM
         print("Enough videos for today")
         return
-    s = make_script(done)
+    lang = os.getenv("LANGUAGE_MODE") or ("hi" if len(done) % 2 else "en")
+    s = make_script(done, lang)
     if not s:
         print("No suitable trend right now")
         return
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
-        audio = media.dramatic_voice(s["scenes"], tmp) or asyncio.run(speak(s["scenes"], tmp))
+        audio = media.dramatic_voice(s["scenes"], tmp, lang) or asyncio.run(speak(s["scenes"], tmp, lang))
         out = tmp / "short.mp4"
         render(s["scenes"], audio, out, tmp, media.images(s["scenes"]))
         upload(out, s)

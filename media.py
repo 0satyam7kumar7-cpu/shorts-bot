@@ -6,43 +6,53 @@ import requests
 from PIL import Image
 
 SR = 44100
-STYLE = ("bright colorful 3D render, original blocky toy characters in a voxel world, dynamic action pose, "
-         "cinematic lighting, main subject centered, no text, no letters, no logos. ")
+STYLE = ("vibrant high quality 3D animated movie still, expressive funny characters, rich colors, soft cinematic "
+         "light, depth of field, clear foreground and background, cheerful mood, no text, no letters, no logos. ")
+
+
+def one_image(prompt):
+    """Cloudflare Workers AI: sharp vertical picture from FLUX.2 klein, FLUX schnell as backup."""
+    account, token = os.getenv("CF_ACCOUNT_ID"), os.getenv("CF_API_TOKEN")
+    base = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/black-forest-labs/"
+    auth = {"Authorization": f"Bearer {token}"}
+    text = (STYLE + prompt)[:2000]
+    for attempt in range(3):
+        try:
+            if attempt < 2:
+                r = requests.post(base + "flux-2-klein-4b", headers=auth, timeout=120,
+                                  files={"prompt": (None, text), "width": (None, "768"), "height": (None, "1344")})
+            else:
+                r = requests.post(base + "flux-1-schnell", headers=auth, timeout=90,
+                                  json={"prompt": text, "steps": 8})
+            r.raise_for_status()
+            data = base64.b64decode(r.json()["result"]["image"])
+            return Image.open(io.BytesIO(data)).convert("RGB")
+        except Exception as e:
+            print("image failed:", e, flush=True)
+            time.sleep(8)
+    return None
 
 
 def images(scenes):
-    """One picture per scene from Cloudflare Workers AI (FLUX). None where it fails."""
-    account, token = os.getenv("CF_ACCOUNT_ID"), os.getenv("CF_API_TOKEN")
-    if not (account and token):
+    """Two pictures per host line; bolt's reactions reuse the last pair."""
+    if not (os.getenv("CF_ACCOUNT_ID") and os.getenv("CF_API_TOKEN")):
         print("No Cloudflare secrets: using plain backgrounds", flush=True)
-        return [None] * len(scenes)
-    url = (f"https://api.cloudflare.com/client/v4/accounts/{account}"
-           "/ai/run/@cf/black-forest-labs/flux-1-schnell")
+        return [(None, None)] * len(scenes)
     out = []
     for sc in scenes:
-        if sc.get("who") == "bolt" and out:  # reactions reuse the picture on screen
-            out.append(out[-1])
+        if sc.get("who") == "bolt" and out:
+            out.append((out[-1][1], out[-1][0]))
             continue
-        picture = None
-        for attempt in range(3):
-            try:
-                r = requests.post(url, headers={"Authorization": f"Bearer {token}"}, timeout=90,
-                                  json={"prompt": (STYLE + sc.get("image", sc["say"]))[:2000], "steps": 6})
-                r.raise_for_status()
-                data = base64.b64decode(r.json()["result"]["image"])
-                picture = Image.open(io.BytesIO(data)).convert("RGB")
-                break
-            except Exception as e:
-                print("image failed:", e, flush=True)
-                time.sleep(10)
-        out.append(picture)
+        first = one_image(sc.get("image") or sc["say"])
+        second = one_image(sc.get("image2") or sc.get("image") or sc["say"]) or first
+        out.append((first or second, second))
     return out
 
 
-def dramatic_voice(scenes, tmp):
+def dramatic_voice(scenes, tmp, lang):
     """Both characters in one Gemini TTS call, then cut at the pauses."""
-    styles = {"host": "suspenseful Hindi storyteller: hushed build-up, then loud excitement, fast pace",
-              "bolt": "Hindi-speaking little robot sidekick: shocked, dramatic gasps, playful"}
+    styles = {"host": ("Hindi" if lang == "hi" else "English") + " comedy show host: cheerful, funny, energetic, fast",
+              "bolt": ("Hindi" if lang == "hi" else "English") + " cheeky little robot: giggly, surprised, playful"}
     voices = {"host": os.getenv("TTS_VOICE") or "Puck", "bolt": os.getenv("BOLT_VOICE") or "Leda"}
     parts = [{"text": s["say"] + " <long pause>",
               "speech_metadata": {"speaker": s.get("who", "host"), "style": styles.get(s.get("who"), styles["host"])}}
@@ -131,7 +141,7 @@ def soundtrack(voice, lengths, out, scenes):
         track[i:i + len(sound)] += sound
 
     # upbeat 120 bpm loop: kick, hi-hat, bass and a plucked melody
-    chords = [(220, 261.6, 329.6), (174.6, 220, 261.6), (261.6, 329.6, 392), (196, 246.9, 293.7)]
+    chords = [(261.6, 329.6, 392), (196, 246.9, 293.7), (220, 261.6, 329.6), (174.6, 220, 261.6)]
     kt = t_axis(.2)
     kick = np.sin(2 * np.pi * (110 - 250 * kt) * kt) * np.exp(-kt * 20)
     hat = np.diff(rng.standard_normal(int(.05 * SR) + 1)) * np.exp(-t_axis(.05) * 90)
@@ -154,7 +164,7 @@ def soundtrack(voice, lengths, out, scenes):
     b = t_axis(1.0)
     boom = np.sin(2 * np.pi * (70 - 25 * b) * b) * np.exp(-b * 4) * .45
     ding = (note(1318, .8, 5) + note(1976, .8, 6)) * .14
-    add(0, boom)
+    add(0, ding)
     at = 0.0
     for i, length in enumerate(lengths[:-1]):
         at += length
@@ -169,9 +179,9 @@ def soundtrack(voice, lengths, out, scenes):
             for k in range(3):
                 add(start + length * (.4 + .2 * k), tick)
             rise = t_axis(length)
-            add(start, rng.standard_normal(len(rise)) * (rise / length) ** 3 * .09)
+            add(start, rng.standard_normal(len(rise)) * (rise / length) ** 3 * .04)
         if scene.get("reveal"):
-            add(start, boom * 1.4)
+            add(start, boom * .6)
             add(start + .05, ding)
         start += length
     for _ in range(260):  # applause at the end
