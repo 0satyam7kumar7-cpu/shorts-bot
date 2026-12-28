@@ -18,7 +18,8 @@ MODE = os.getenv("MODE") or "daily"
 MAX_PER_DAY = int(os.getenv("MAX_PER_DAY") or 3)
 SAFE = ("Light, cheerful and funny; never scary, dark or intimidating. Family-friendly only. Never religion, mythology, politics, elections, war, disasters, accidents, crime, deaths, health "
         "scares, gambling or adult themes. Famous people are fine only for their public achievements: no rumours, "
-        "private life, controversies or insults.")
+        "private life, controversies or insults. Video games are fine for their records, technology, maps and "
+        "making-of; never describe the crime or violence in them.")
 UA = {"User-Agent": "shorts-bot/1.0 (https://github.com/0satyam7kumar7-cpu/shorts-bot)"}
 
 
@@ -99,8 +100,8 @@ def write(lang, topic, source):
     return s
 
 
-def make_script(done, lang, subject=""):
-    feed = [] if subject else trends.trending(UA, lang)
+def make_script(done, lang, subject="", forced=""):
+    feed = [] if subject or forced else trends.trending(UA, lang)
     topics = []
     if feed:
         topics = ask(f"TRENDING NOW (youtube lines show popular styles; never copy them):\n{chr(10).join(feed)}\n\n"
@@ -108,14 +109,16 @@ def make_script(done, lang, subject=""):
                      f"Wikipedia article title of the subject. Skip: {done[-200:]}. "
                      "Return a JSON list of strings, best first; [] if none are suitable.")
     print("Language:", lang, "Trending picks:", topics, flush=True)
-    if MODE != "trend":
+    if forced:
+        topics = [forced]
+    elif MODE != "trend":
         extra = ask(f"Niche: {subject or NICHE}. Suggest 6 specific English Wikipedia article titles that would make a great how-it-works video. "
                     f"{SAFE} Avoid: {done[-200:]}. Return a JSON list of strings.")
         random.shuffle(extra)
         topics += extra
     for topic in topics:
         source = wiki(topic)
-        if len(source) < 2000 or topic in done:
+        if len(source) < 2000 or (topic in done and not forced):
             continue
         s = write(lang, topic, source)
         lines = [s.get("title")] + [(x.get("say"), x.get("caption")) for x in s.get("scenes", [])]
@@ -125,6 +128,8 @@ def make_script(done, lang, subject=""):
                     f"SCRIPT: {json.dumps(lines, ensure_ascii=False)}\nSOURCE: {source}")
         if check.get("ok") is True and s.get("scenes"):
             s["topic"] = topic
+            if "Grand Theft Auto" in topic:  # an adults-only game
+                s["for_kids"] = False
             s["description"] += f"\n\nSource: https://en.wikipedia.org/wiki/{topic.replace(' ', '_')} (CC BY-SA 4.0)"
             s["description"] += "\nAI voice; 3D animation made with code. #Shorts"
             return s
@@ -270,9 +275,9 @@ def publish_saved(channels):
         sys.exit(f"{failed} uploads failed")
 
 
-def make_one(done, channels, subject, preview, number):
+def make_one(done, channels, subject, preview, number, forced=""):
     base_lang = "en" if any(lang == "en" for lang, _ in channels) else "hi"
-    s = make_script(done, base_lang, subject)
+    s = make_script(done, base_lang, subject, forced)
     if not s:
         return None
     ok = []
@@ -310,7 +315,8 @@ def main():
     if os.getenv("PUBLISH_RUN"):
         return publish_saved(channels)
     preview = os.getenv("PREVIEW") == "true"
-    wanted = int(os.getenv("COUNT") or 1)
+    picked = [x for x in (os.getenv("TOPICS") or "").split("|") if x]
+    wanted = len(picked) or int(os.getenv("COUNT") or 1)
     done = json.loads(HISTORY.read_text()) if HISTORY.exists() else []
     today = time.strftime("%Y-%m-%d", time.gmtime())
     count = json.loads(DAILY.read_text()) if DAILY.exists() else {}
@@ -320,9 +326,10 @@ def main():
         return
     finished = 0
     for number in range(1, wanted + 1):
-        subject = SUBJECTS[(number - 1) % len(SUBJECTS)] if wanted > 1 else ""
+        subject = SUBJECTS[(number - 1) % len(SUBJECTS)] if wanted > 1 and not picked else ""
         try:
-            topic = make_one(done, channels, subject, preview, number)
+            topic = make_one(done, channels, subject, preview, number,
+                             picked[number - 1] if picked else "")
         except Exception as e:
             print("video", number, "failed:", type(e).__name__, e, flush=True)
             topic = False
