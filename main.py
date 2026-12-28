@@ -238,6 +238,8 @@ def upload(path, s, token):
                         "tags": s.get("tags", [])[:10], "categoryId": "27"},
             "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": bool(s.get("for_kids")),
                        "containsSyntheticMedia": True}}
+    if os.getenv("PUBLISH_AT"):  # YouTube makes it public at this time
+        body["status"].update(privacyStatus="private", publishAt=os.environ["PUBLISH_AT"])
     res = build("youtube", "v3", credentials=creds).videos().insert(
         part="snippet,status", body=body,
         media_body=MediaFileUpload(str(path), resumable=True)).execute()

@@ -10,6 +10,7 @@ on:
       publish_run: {description: "Upload the videos saved by this preview run", default: ""}
       only: {description: "Which saved videos, e.g. 1-hi,3-hi (empty = all)", default: ""}
       privacy: {description: "private or public", default: ""}
+      publish_at: {description: "e.g. 2027-01-02T13:30:00Z to schedule", default: ""}
       topics: {description: "Wikipedia titles separated by |", default: ""}
       hot: {description: "true = short, punchy news style", default: "false"}
 concurrency:
@@ -44,6 +45,7 @@ jobs:
           PUBLISH_RUN: ${{ inputs.publish_run }}
           ONLY: ${{ inputs.only }}
           TOPICS: ${{ inputs.topics }}
+          PUBLISH_AT: ${{ inputs.publish_at }}
           HOT: ${{ inputs.hot }}
           MODE: ${{ github.event.schedule == '17 */3 * * *' && 'trend' || 'daily' }}
           MAX_PER_DAY: ${{ vars.MAX_PER_DAY }}
