@@ -86,6 +86,9 @@ function film(s,n,t){ // colour grade, dark edges, cinema bars on the opening sh
 function frameAt(time){
   let n=0,t=time;while(n<SHOTS.length-1&&t>=SHOTS[n].d){t-=SHOTS[n].d;n++}
   const s=SHOTS[n],k=s.camera==='drone'?1-Math.pow(1-Math.min(1,t/1.7),3):ease(t/s.d)*.7+t/s.d*.3,c=CAMS[s.camera]||CAMS.push;
+  if(MECHS[s.mechanism]){ // a diagram replaces the 3D scene; it keeps running across neighbouring shots
+    let since=t;for(let i=n-1;i>=0&&SHOTS[i].mechanism===s.mechanism;i--)since+=SHOTS[i].d;
+    mechanism(s.mechanism,since);if(n>0)tags(s,t);caption(s,t);ui.fillStyle='#ffd23f';ui.fillRect(0,0,1080*time/TOTAL,12);return}
   items=[];scene(s,t);
   const whip=n>0?Math.max(0,1-t/.25):0,look=mix(c[2],c[3],k),cam=mix(look,mix(c[0],c[1],k),1.36);cam[0]+=whip*whip*8;
   const hit=s.action==='drop'&&t>.55?Math.exp(-(t-.55)*9):0;cam[0]+=Math.sin(t*75)*hit*.35;cam[1]+=Math.cos(t*63)*hit*.3;

@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).resolve().parent
 FPS = 24
-FILES = ("engine.js", "props.js", "library.js", "world.js", "extra.js", "player.js")
+FILES = ("engine.js", "props.js", "library.js", "world.js", "extra.js", "mechanisms.js", "player.js")
 
 
 def render(spec, audio, out, stills=None):

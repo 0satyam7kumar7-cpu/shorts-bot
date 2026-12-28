@@ -68,7 +68,8 @@ ENVS = "city park stadium space lab classroom beach snow night desert stage unde
 CAMERAS = "drone push orbit track low top pull crane closeup dolly spin".split()
 MOVES = "talk wave point think cheer jump walk run".split()
 ACTIONS = "drop spin bounce grow shake fly".split()
-FIELDS = ("caption", "env", "camera", "who", "move", "prop", "prop2", "action", "label", "label2")
+MECHANISMS = "cpu gpu ram internet wifi battery engine rocket camera touchscreen ai speaker".split()
+FIELDS = ("mechanism", "caption", "env", "camera", "who", "move", "prop", "prop2", "action", "label", "label2")
 
 
 NOTES = json.loads(Path("notes.json").read_text()) if Path("notes.json").exists() else {}
@@ -101,12 +102,14 @@ def write(lang, topic, source):
         "who is 'boy', 'girl' or '' (a character stands there explaining or reacting, in most shots); "
         f"move from {MOVES}; prop from {PROPS} shows what the line is about; prop2 optional, only to compare; "
         "'army' means many workers, 'mystery' a question box; vary the props. "
+        f"mechanism is normally ''. Only when the video explains how one of these works, set it to that name from "
+        f"{MECHANISMS} on 2-5 neighbouring lines (never line 1) whose words match the animated diagram. "
         f"action from {ACTIONS}. Use env, camera, move, prop and action names exactly as listed, never others. "
         + ("Every 'say' must be written in Devanagari script, not in English letters. " if lang == "hi" else "") +
         'Return JSON: {"title": str (max 80 chars), "headline": str (max 6 words), "for_kids": bool, '
         '"description": str, "tags": [str], "scenes": [{"say": str, "caption": str, "env": str, "camera": str, '
         '"who": str, "move": str, "prop": str, "prop2": str, "action": str, "label": str (max 10 chars or empty), '
-        '"label2": str}]}\n'
+        '"label2": str, "mechanism": str}]}\n'
         + (HOT_STYLE if HOT else "") +
         f"SOURCE ({topic}):\n{source}")
     for x in s.get("scenes", []):
@@ -237,6 +240,9 @@ def render(script, audio, out, tmp, variant):
         shot["camera"] = "drone" if i == 0 else shot["camera"] if shot["camera"] in CAMERAS else "push"
         shot["prop"] = shot["prop"] if shot["prop"] in PROPS else "mystery"
         shot["prop2"] = shot["prop2"] if shot["prop2"] in PROPS else ""
+        shot["mechanism"] = shot["mechanism"] if shot["mechanism"] in MECHANISMS and i else ""
+        if shot["mechanism"]:
+            shot["label"] = shot["label2"] = ""  # the diagram has its own labels
         shot["label"], shot["label2"] = shot["label"][:12].upper(), shot["label2"][:12].upper()
         shot["d"], shot["levels"] = length, mouth(clip)
         shots.append(shot)
