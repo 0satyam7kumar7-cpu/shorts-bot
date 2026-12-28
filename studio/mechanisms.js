@@ -82,13 +82,13 @@ function layer(y,kind,hi,alpha){ // one tilted layer of the phone, seen from abo
   ui.globalAlpha=1}
 const PARTS=[['screen','SCREEN'],['board','BRAIN (CHIP)'],['camera','CAMERAS'],['battery','BATTERY'],['back','BACK + SPEAKERS']];
 function teardown(t,focus,open){
-  const gap=30+140*open,names=[];ui.save();ui.translate(540,890);ui.scale(1.18,1.18);ui.translate(-540,-890);
+  const gap=30+140*open,names=[];ui.save();ui.translate(540,890);ui.scale(1.04,1.04);ui.translate(-540,-890);
   for(let i=PARTS.length-1;i>=0;i--){const [kind,name]=PARTS[i],y=890+(i-2)*gap,hi=focus===kind;
     layer(y,kind,hi,focus&&!hi?.35:1);
     if(open>.7&&(!focus||hi))names.push([name,hi?540:860,hi?y-108:y,hi?50:30,hi?'#ffd23f':'#fff',300])}
   for(const n of names)write2d(...n); // drawn last, so no layer covers a name
   ui.restore();
-  write2d('illustration, not the real layout',540,1295,28,'#b9b4cf')}
+  write2d('illustration, not the real layout',540,428,28,'#b9b4cf')}
 const spot=(part,extra)=>['INSIDE THE PHONE',t=>{teardown(t,part,1);if(extra)extra(t)}];
 Object.assign(MECHS,{
  phone:['INSIDE A SMARTPHONE',t=>{const c=t%8,open=c<6?ease(clamp(c/1.5)):1-ease(clamp((c-6)/1.5));teardown(t,c>2&&c<6?PARTS[Math.floor((c-2)/.8)%5][0]:'',open)}],
