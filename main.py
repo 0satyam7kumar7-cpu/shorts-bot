@@ -70,6 +70,14 @@ ACTIONS = "drop spin bounce grow shake fly".split()
 FIELDS = ("caption", "env", "camera", "who", "move", "prop", "prop2", "action", "label", "label2")
 
 
+NOTES = json.loads(Path("notes.json").read_text()) if Path("notes.json").exists() else {}
+HOT = os.getenv("HOT") == "true"
+HOT_STYLE = ("OVERRIDE the length: 9-10 lines, 65-80 words in total, about 30 seconds. Line 1 is at most 9 words and "
+             "opens straight on the biggest number or most famous name in SOURCE, with no setup. Every line adds "
+             "something new; cut filler praise. The second-last line asks viewers a simple question to answer in "
+             "comments. The title begins with the name people search for. ")
+
+
 def write(lang, topic, source):
     spoken = ("simple everyday Hindi in Devanagari script (Hinglish words welcome)" if lang == "hi"
               else "simple, casual English")
@@ -93,6 +101,7 @@ def write(lang, topic, source):
         '"description": str, "tags": [str], "scenes": [{"say": str, "caption": str, "env": str, "camera": str, '
         '"who": str, "move": str, "prop": str, "prop2": str, "action": str, "label": str (max 10 chars or empty), '
         '"label2": str}]}\n'
+        + (HOT_STYLE if HOT else "") +
         f"SOURCE ({topic}):\n{source}")
     for x in s.get("scenes", []):
         x["who_says"] = x.get("who")  # character shown on screen
@@ -117,8 +126,9 @@ def make_script(done, lang, subject="", forced=""):
         random.shuffle(extra)
         topics += extra
     for topic in topics:
-        source = wiki(topic)
-        if len(source) < 2000 or (topic in done and not forced):
+        note = NOTES.get(topic, "")
+        source = (note + "\n\n" if note else "") + wiki(topic)
+        if (len(source) < 2000 and not note) or (topic in done and not forced):
             continue
         s = write(lang, topic, source)
         lines = [s.get("title")] + [(x.get("say"), x.get("caption")) for x in s.get("scenes", [])]
@@ -128,7 +138,7 @@ def make_script(done, lang, subject="", forced=""):
                     f"SCRIPT: {json.dumps(lines, ensure_ascii=False)}\nSOURCE: {source}")
         if check.get("ok") is True and s.get("scenes"):
             s["topic"] = topic
-            if "Grand Theft Auto" in topic:  # an adults-only game
+            if "Grand Theft Auto" in topic or note:  # general-audience news, not made for children
                 s["for_kids"] = False
             s["description"] += f"\n\nSource: https://en.wikipedia.org/wiki/{topic.replace(' ', '_')} (CC BY-SA 4.0)"
             s["description"] += "\nAI voice; 3D animation made with code. #Shorts"

@@ -10,6 +10,8 @@ on:
       publish_run: {description: "Upload the videos saved by this preview run", default: ""}
       only: {description: "Which saved videos, e.g. 1-hi,3-hi (empty = all)", default: ""}
       privacy: {description: "private or public", default: ""}
+      topics: {description: "Wikipedia titles separated by |", default: ""}
+      hot: {description: "true = short, punchy news style", default: "false"}
 concurrency:
   group: shorts
 permissions:
@@ -41,6 +43,8 @@ jobs:
           PREVIEW: ${{ inputs.preview }}
           PUBLISH_RUN: ${{ inputs.publish_run }}
           ONLY: ${{ inputs.only }}
+          TOPICS: ${{ inputs.topics }}
+          HOT: ${{ inputs.hot }}
           MODE: ${{ github.event.schedule == '17 */3 * * *' && 'trend' || 'daily' }}
           MAX_PER_DAY: ${{ vars.MAX_PER_DAY }}
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
