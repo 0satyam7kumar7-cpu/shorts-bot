@@ -80,6 +80,27 @@ HOT_STYLE = ("OVERRIDE the length: 9-10 lines, 65-80 words in total, about 30 se
              "comments. The title begins with the name people search for. ")
 
 
+# topics that must always show their "how it works" diagram
+NEEDS = {
+    "cpu": r"central processing unit|\bcpu\b|microprocessor|snapdragon|ryzen|intel core",
+    "gpu": r"graphics processing|graphics card|\bgpu\b|nvidia|geforce|radeon",
+    "ram": r"random.access memory|(?-i:\bRAM\b)",
+    "internet": r"\binternet\b|packet switching|submarine.*cable|\b5g\b",
+    "wifi": r"wi-?fi|wireless lan|router",
+    "battery": r"battery|lithium|power bank",
+    "engine": r"internal combustion|petrol engine|four.stroke|motorcycle engine",
+    "rocket": r"\brocket|spacex|starship|\bisro\b|falcon 9|launch vehicle|chandrayaan|gaganyaan",
+    "camera": r"\bcameras?\b|image sensor|photography",
+    "touchscreen": r"touch ?screen",
+    "ai": r"artificial intelligence|neural network|machine learning|chatgpt|deep learning|language model|google gemini",
+    "speaker": r"loudspeaker|headphones|earbuds|smart speaker",
+}
+
+
+def needed(topic):
+    return next((k for k, pattern in NEEDS.items() if re.search(pattern, topic, re.I)), "")
+
+
 def write(lang, topic, source):
     spoken = ("simple everyday Hindi in Devanagari script (Hinglish words welcome)" if lang == "hi"
               else "simple, casual English")
@@ -110,8 +131,14 @@ def write(lang, topic, source):
         '"description": str, "tags": [str], "scenes": [{"say": str, "caption": str, "env": str, "camera": str, '
         '"who": str, "move": str, "prop": str, "prop2": str, "action": str, "label": str (max 10 chars or empty), '
         '"label2": str, "mechanism": str}]}\n'
-        + (HOT_STYLE if HOT else "") +
+        + (HOT_STYLE if HOT else "")
+        + (f"REQUIRED: set mechanism to '{needed(topic)}' on 3 neighbouring lines (from line 3) that explain how it "
+           "works, in words SOURCE supports. " if needed(topic) else "") +
         f"SOURCE ({topic}):\n{source}")
+    must, scenes = needed(topic), s.get("scenes", [])
+    if must and not any(x.get("mechanism") == must for x in scenes):  # the writer forgot it
+        for x in scenes[2:5]:
+            x["mechanism"] = must
     for x in s.get("scenes", []):
         x["who_says"] = x.get("who")  # character shown on screen
         x["who"] = "bolt" if x.get("who") == "girl" else "host"  # two voices
