@@ -68,7 +68,8 @@ ENVS = "city park stadium space lab classroom beach snow night desert stage unde
 CAMERAS = "drone push orbit track low top pull crane closeup dolly spin".split()
 MOVES = "talk wave point think cheer jump walk run".split()
 ACTIONS = "drop spin bounce grow shake fly".split()
-MECHANISMS = "cpu gpu ram internet wifi battery engine rocket camera touchscreen ai speaker".split()
+MECHANISMS = "cpu gpu ram internet wifi battery engine rocket camera touchscreen ai speaker phone".split()
+PHONE_PARTS = "p_open p_screen p_chip p_camera p_battery p_sound p_close".split()  # for hand-written scripts
 FIELDS = ("mechanism", "caption", "env", "camera", "who", "move", "prop", "prop2", "action", "label", "label2")
 
 
@@ -94,6 +95,7 @@ NEEDS = {
     "touchscreen": r"touch ?screen",
     "ai": r"artificial intelligence|neural network|machine learning|chatgpt|deep learning|language model|google gemini",
     "speaker": r"loudspeaker|headphones|earbuds|smart speaker",
+    "phone": r"smartphone|\biphone\b|galaxy s\d|motorola signature|oneplus \d|iqoo \d|xiaomi \d",
 }
 
 
@@ -267,8 +269,8 @@ def render(script, audio, out, tmp, variant):
         shot["camera"] = "drone" if i == 0 else shot["camera"] if shot["camera"] in CAMERAS else "push"
         shot["prop"] = shot["prop"] if shot["prop"] in PROPS else "mystery"
         shot["prop2"] = shot["prop2"] if shot["prop2"] in PROPS else ""
-        shot["mechanism"] = shot["mechanism"] if shot["mechanism"] in MECHANISMS and i else ""
-        if shot["mechanism"]:
+        shot["mechanism"] = shot["mechanism"] if shot["mechanism"] in MECHANISMS + PHONE_PARTS and i else ""
+        if shot["mechanism"] in MECHANISMS:
             shot["label"] = shot["label2"] = ""  # the diagram has its own labels
         shot["label"], shot["label2"] = shot["label"][:12].upper(), shot["label2"][:12].upper()
         shot["d"], shot["levels"] = length, mouth(clip)
@@ -380,6 +382,12 @@ def main():
     if missing:
         sys.exit("Missing GitHub secrets: " + ", ".join(missing))
     channels = channel_list()
+    slot = (time.strftime("%Y-%m-%d", time.gmtime()), os.getenv("SCHEDULE") or "")
+    if slot == ("2026-12-28", "45 14 * * *"):  # the owner asked for a phone video in this slot instead
+        print("This slot was filled by hand")
+        return
+    if slot == ("2026-12-29", "15 5 * * *"):
+        os.environ["TOPICS"] = "Central processing unit"
     if os.getenv("PUBLISH_RUN"):
         return publish_saved(channels)
     preview = os.getenv("PREVIEW") == "true"

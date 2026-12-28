@@ -68,3 +68,33 @@ function mechanism(name,t){ // the whole board: background, title, diagram
   const g=ui.createLinearGradient(0,0,0,1920);g.addColorStop(0,'#1b1748');g.addColorStop(1,'#35255f');ui.fillStyle=g;ui.fillRect(0,0,1080,1920);
   ui.fillStyle='rgba(255,255,255,.07)';for(let x=0;x<1080;x+=90)ui.fillRect(x,0,3,1920);for(let y=0;y<1920;y+=90)ui.fillRect(0,y,1080,3);
   const [title,draw]=MECHS[name];write2d(title,540,190,62,'#fff');ui.save();const k=.7+.3*ease(t*2.5);ui.translate(540,890);ui.scale(k,k);ui.translate(-540,-890);draw(t);ui.restore()}
+
+// Exploded view of a phone: opens layer by layer, spotlights one part, closes again. An illustration, not a real teardown.
+function layer(y,kind,hi,alpha){ // one tilted layer of the phone, seen from above at an angle
+  const w=330,d=150,sk=110,x=540;ui.globalAlpha=alpha;
+  const face=(dy,fill)=>{ui.fillStyle=fill;ui.strokeStyle=hi?'#ffd23f':MINK;ui.lineWidth=hi?12:7;ui.beginPath();ui.moveTo(x-w/2+sk/2,y-d/2+dy);ui.lineTo(x+w/2+sk/2,y-d/2+dy);ui.lineTo(x+w/2-sk/2,y+d/2+dy);ui.lineTo(x-w/2-sk/2,y+d/2+dy);ui.closePath();ui.fill();ui.stroke()};
+  face(18,'#0e0b1e');face(0,{screen:'#41c8ff',board:'#2f9e63',camera:'#565e7d',battery:'#e9a93a',back:'#7b8a5a'}[kind]);
+  if(kind==='screen')for(let i=0;i<12;i++){ui.fillStyle=`hsl(${i*30},90%,65%)`;ui.fillRect(x-135+(i%6)*47-Math.floor(i/6)*30,y-48+Math.floor(i/6)*52,32,34)}
+  if(kind==='board'){slab(x,y,110,86,'#23262f','CHIP',30);for(let i=0;i<5;i++){wire2d([[x-60,y-30+i*15],[x-150,y-30+i*15]],'#f5c542',6);wire2d([[x+60,y-30+i*15],[x+150,y-30+i*15]],'#f5c542',6)}}
+  if(kind==='camera')for(let i=0;i<3;i++){pin(x-90+i*95,y,42,'#17122b');pin(x-90+i*95,y,22,'#41c8ff')}
+  if(kind==='battery')write2d('BATTERY +  –',x,y,42,'#fff');
+  if(kind==='back'){for(let r=62;r>18;r-=14){ui.strokeStyle='#f2b33d';ui.lineWidth=7;ui.beginPath();ui.ellipse(x,y,r*1.5,r*.8,0,0,7);ui.stroke()}}
+  ui.globalAlpha=1}
+const PARTS=[['screen','SCREEN'],['board','BRAIN (CHIP)'],['camera','CAMERAS'],['battery','BATTERY'],['back','BACK + SPEAKERS']];
+function teardown(t,focus,open){
+  const gap=30+140*open,names=[];ui.save();ui.translate(540,890);ui.scale(1.18,1.18);ui.translate(-540,-890);
+  for(let i=PARTS.length-1;i>=0;i--){const [kind,name]=PARTS[i],y=890+(i-2)*gap,hi=focus===kind;
+    layer(y,kind,hi,focus&&!hi?.35:1);
+    if(open>.7&&(!focus||hi))names.push([name,hi?540:860,hi?y-108:y,hi?50:30,hi?'#ffd23f':'#fff',300])}
+  for(const n of names)write2d(...n); // drawn last, so no layer covers a name
+  ui.restore();
+  write2d('illustration, not the real layout',540,1295,28,'#b9b4cf')}
+const spot=(part,extra)=>['INSIDE THE PHONE',t=>{teardown(t,part,1);if(extra)extra(t)}];
+Object.assign(MECHS,{
+ phone:['INSIDE A SMARTPHONE',t=>{const c=t%8,open=c<6?ease(clamp(c/1.5)):1-ease(clamp((c-6)/1.5));teardown(t,c>2&&c<6?PARTS[Math.floor((c-2)/.8)%5][0]:'',open)}],
+ p_open:['LET US OPEN IT UP',t=>teardown(t,'',ease(clamp((t-.2)/1.4)))],
+ p_screen:spot('screen'), p_chip:spot('board'), p_battery:spot('battery',t=>flow2d([[180,1230],[180,1180],[330,1070]],t,'#57ff9a',3,.9)),
+ p_camera:spot('camera',t=>{const P=[[190,560],[190,760],[370,860]];flow2d(P,t,'#fff3a8',4,.6,13);ui.fillStyle='#8fd3ff';ui.strokeStyle=MINK;ui.lineWidth=6;ui.beginPath();ui.moveTo(150,720);ui.lineTo(150,800);ui.lineTo(235,800);ui.closePath();ui.fill();ui.stroke();write2d('light',190,525,36);write2d('PRISM bends it',210,845,34,'#41f0ff')}),
+ p_sound:spot('back',t=>{waves2d(330,1170,t,Math.PI,'#41f0ff');waves2d(750,1170,t+.4,0,'#41f0ff')}),
+ p_close:['BACK TOGETHER',t=>teardown(t,'',1-ease(clamp((t-.3)/1.4)))],
+});
