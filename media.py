@@ -8,7 +8,7 @@ SR = 44100
 def dramatic_voice(scenes, tmp, lang):
     """Both characters in one Gemini TTS call, then cut at the pauses."""
     styles = {"host": ("Hindi" if lang == "hi" else "English") + " science storyteller: curious, warm, energetic, brisk",
-              "bolt": ("Hindi" if lang == "hi" else "English") + " cheeky little robot: giggly, surprised, playful"}
+              "bolt": ("Hindi" if lang == "hi" else "English") + " young woman chatting with a friend: curious, surprised, lively"}
     voices = {"host": os.getenv("TTS_VOICE") or "Puck", "bolt": os.getenv("BOLT_VOICE") or "Leda"}
     parts = [{"text": s["say"] + " <long pause>",
               "speech_metadata": {"speaker": s.get("who", "host"), "style": styles.get(s.get("who"), styles["host"])}}
@@ -65,6 +65,61 @@ def split(full, scenes, tmp):
                        check=True)
         files.append(f)
     return files
+
+
+def effects(scenes, lengths, add, rng):
+    """Background sound of each place, a sound for each movement, and the big cinematic hits."""
+    def smooth(x, k):
+        return np.convolve(x, np.ones(k) / k, "same")
+
+    def tone(f0, f1, seconds):
+        t = t_axis(seconds)
+        return np.sin(2 * np.pi * (f0 * t + (f1 - f0) * t * t / (2 * seconds))) * np.sin(np.pi * t / seconds) ** .5
+
+    def ambience(env, seconds):
+        t = t_axis(seconds)
+        noise = rng.standard_normal(len(t))
+        out = np.zeros(len(t))
+        if env in ("city", "night"):
+            out = smooth(noise, 120) * .12
+        elif env in ("beach", "underwater"):
+            out = smooth(noise, 30 if env == "beach" else 200) * (.55 + .45 * np.sin(2 * np.pi * .4 * t)) * .1
+        elif env in ("snow", "desert", "space"):
+            out = smooth(noise, 60) * (.6 + .4 * np.sin(2 * np.pi * .25 * t)) * .07
+        elif env in ("stadium", "stage"):
+            out = smooth(noise, 14) * (.7 + .3 * np.sin(2 * np.pi * 1.3 * t)) * .06
+        if env in ("park", "beach"):  # birds
+            for at in np.arange(.3, seconds - .3, .9):
+                chirp = tone(2600, 3900, .11) * .05
+                i = int((at + rng.random() * .4) * SR)
+                out[i:i + len(chirp)] += chirp[:max(len(out) - i, 0)]
+        fade = np.minimum(1, np.minimum(t, seconds - t) / .15)
+        return out * fade
+
+    action = {"fly": lambda: tone(220, 900, .8) * .08, "grow": lambda: tone(330, 990, .6) * .09,
+              "spin": lambda: tone(500, 1400, .35) * .07, "bounce": lambda: tone(180, 520, .25) * .2,
+              "shake": lambda: tone(90, 70, .5) * .2}
+    b = t_axis(1.2)
+    impact = (np.sin(2 * np.pi * (60 - 18 * b) * b) * np.exp(-b * 3.5) * .5
+              + smooth(rng.standard_normal(len(b)), 8) * np.exp(-b * 14) * .35)
+    add(.02, impact)  # opening hit
+    start = 0.0
+    for i, (scene, length) in enumerate(zip(scenes, lengths)):
+        add(start, ambience(str(scene.get("env")), length))
+        kind = str(scene.get("action"))
+        if kind == "drop":
+            add(start + .55, impact * .7)
+        elif kind in action:
+            add(start + .2, action[kind]())
+        if i and scene.get("label"):  # sparkle as the word sticker lands
+            for k, f in enumerate((1568, 2093, 2637)):
+                add(start + .5 + k * .06, tone(f, f, .18) * .05)
+        if i == len(lengths) - 1:
+            rise = t_axis(min(1.0, start))
+            add(start - len(rise) / SR, smooth(rng.standard_normal(len(rise)), 4) * (rise / max(len(rise) / SR, .1)) ** 3 * .12)
+            for k in range(4):
+                add(start + .3 + k * .45, impact * .35)
+        start += length
 
 
 def t_axis(seconds):
@@ -150,6 +205,7 @@ def soundtrack(voice, lengths, out, scenes):
         clap = rng.standard_normal(int(.012 * SR)) * np.exp(-t_axis(.012) * 350)
         add(start, clap * .09)
 
+    effects(scenes, lengths, add, rng)
     mix = np.clip(mix[:n], -1, 1)
     with wave.open(str(out), "wb") as f:
         f.setnchannels(1)

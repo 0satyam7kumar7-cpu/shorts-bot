@@ -1,8 +1,12 @@
 name: Daily Short
 on:
   schedule:
-    - cron: "30 13 * * *"   # 13:30 UTC = 7:00 PM IST
-    - cron: "17 */3 * * *"   # trend check every 3 hours
+    # five videos a day, about every 5 hours (IST 6:00, 10:45, 15:30, 20:15, 01:00)
+    - cron: "30 0 * * *"
+    - cron: "15 5 * * *"
+    - cron: "0 10 * * *"
+    - cron: "45 14 * * *"
+    - cron: "30 19 * * *"
   workflow_dispatch:
     inputs:
       count: {description: "How many videos", default: "1"}
@@ -39,7 +43,8 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          PRIVACY: ${{ inputs.privacy || vars.PRIVACY }}
+          # automatic videos are always private, for the owner to review
+          PRIVACY: ${{ github.event_name == 'schedule' && 'private' || inputs.privacy || vars.PRIVACY }}
           COUNT: ${{ inputs.count }}
           PREVIEW: ${{ inputs.preview }}
           PUBLISH_RUN: ${{ inputs.publish_run }}
@@ -47,7 +52,7 @@ jobs:
           TOPICS: ${{ inputs.topics }}
           PUBLISH_AT: ${{ inputs.publish_at }}
           HOT: ${{ inputs.hot }}
-          MODE: ${{ github.event.schedule == '17 */3 * * *' && 'trend' || 'daily' }}
+          MODE: daily
           MAX_PER_DAY: ${{ vars.MAX_PER_DAY }}
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
           YT_REFRESH_TOKEN_EN: ${{ secrets.YT_REFRESH_TOKEN_EN }}

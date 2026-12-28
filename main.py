@@ -62,9 +62,10 @@ def wiki(title):
 PROPS = ("gpu chip phone coins rocket brain train burger robot army screen bulb globe clock chart mystery trophy "
          "books tree car football bat heart server battery magnifier lock laptop tv camera mic moneybag crown medal "
          "cricket dog cat horse satellite planet drone bus airplane house pizza icecream apple headphones gamepad "
-         "windmill volcano pyramid bicycle fire water").split()
-ENVS = "city park stadium space lab classroom".split()
-CAMERAS = "drone push orbit track low top pull".split()
+         "windmill volcano pyramid bicycle fire water helicopter ship ufo dinosaur elephant lion fish penguin guitar drum "
+         "watch radio ticket megaphone gift key umbrella diamond hourglass calendar console sportscar mountain tennis").split()
+ENVS = "city park stadium space lab classroom beach snow night desert stage underwater bedroom".split()
+CAMERAS = "drone push orbit track low top pull crane closeup dolly spin".split()
 MOVES = "talk wave point think cheer jump walk run".split()
 ACTIONS = "drop spin bounce grow shake fly".split()
 FIELDS = ("caption", "env", "camera", "who", "move", "prop", "prop2", "action", "label", "label2")
@@ -82,13 +83,17 @@ def write(lang, topic, source):
     spoken = ("simple everyday Hindi in Devanagari script (Hinglish words welcome)" if lang == "hi"
               else "simple, casual English")
     s = ask(
-        f"Write and direct a 45-60 second 3D cartoon YouTube Short about {topic}. Use ONLY facts in SOURCE. {SAFE} "
+        f"Write and direct a 35-45 second 3D cartoon YouTube Short about {topic}. Use ONLY facts in SOURCE. {SAFE} "
         "Make it a gripping mini story. Line 1 is a surprising true statement or a vivid question about one "
         "specific detail, never starting with 'Do you know'. Then build curiosity, give 2-3 surprising facts "
         "and a payoff. The last line is a new, short thought that links back to the hook without repeating it. "
         "Talk about the subject only: never mention the video, the characters, the place, or lines like "
         "'let us go to the lab'. Never imply a link between two facts that SOURCE does not state (for example, "
-        "who did something first). 12-14 short lines, 110-135 words in total. "
+        "who did something first). 10-12 short lines, 85-105 words in total. Line 1 is at most 10 words and opens on the biggest "
+        "number or most famous name. "
+        "The boy and the girl talk to each other like two excited friends: one asks or reacts, the other answers; "
+        "give each at least 4 lines, in natural spoken language. "
+        ""
         f"Each line is one shot. 'say' is spoken in {spoken}. 'caption' is natural, correct English with "
         "punctuation, matching the line, at most 12 words. Headline, labels, title and description are English. "
         f"Direct every shot like a film: env from {ENVS} (keep the same place for 3-4 shots, use at least 3 places); "
@@ -105,7 +110,7 @@ def write(lang, topic, source):
         f"SOURCE ({topic}):\n{source}")
     for x in s.get("scenes", []):
         x["who_says"] = x.get("who")  # character shown on screen
-        x["who"] = "host"             # one narrator voice
+        x["who"] = "bolt" if x.get("who") == "girl" else "host"  # two voices
     return s
 
 
@@ -114,20 +119,20 @@ def make_script(done, lang, subject="", forced=""):
     if forced in ready and lang == "hi":  # a script written and fact-checked beforehand
         s = dict(ready[forced], topic=forced)
         for x in s["scenes"]:
-            x["who_says"], x["who"] = x["who"], "host"
+            x["who_says"], x["who"] = x["who"], "bolt" if x["who"] == "girl" else "host"
         return s
     feed = [] if subject or forced else trends.trending(UA, lang)
     topics = []
     if feed:
         topics = ask(f"TRENDING NOW (youtube lines show popular styles; never copy them):\n{chr(10).join(feed)}\n\n"
-                     f"Pick up to 5. Prefer, in this order: technology being talked about now (like GPUs, AI, phones, space); famous people in the news for an achievement; other things clearly in the news. Each pick must come from an item above; never pick a generic subject just to fill the list. {SAFE} For each give the exact English "
+                     f"Pick up to 5. Indian viewers love: video games, technology (GPUs, AI, phones), cricket and sport, movies and shows, space, famous people in the news for an achievement. Mix these and favour what is hottest right now. Each pick must come from an item above; never pick a generic subject just to fill the list. {SAFE} For each give the exact English "
                      f"Wikipedia article title of the subject. Skip: {done[-200:]}. "
                      "Return a JSON list of strings, best first; [] if none are suitable.")
     print("Language:", lang, "Trending picks:", topics, flush=True)
     if forced:
         topics = [forced]
     elif MODE != "trend":
-        extra = ask(f"Niche: {subject or NICHE}. Suggest 6 specific English Wikipedia article titles that would make a great how-it-works video. "
+        extra = ask(f"Niche: {subject or random.choice(SUBJECTS)}. Suggest 6 specific English Wikipedia article titles that that Indian viewers would enjoy in a facts video. "
                     f"{SAFE} Avoid: {done[-200:]}. Return a JSON list of strings.")
         random.shuffle(extra)
         topics += extra
