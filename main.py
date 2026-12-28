@@ -101,7 +101,8 @@ def write(lang, topic, source):
         "who is 'boy', 'girl' or '' (a character stands there explaining or reacting, in most shots); "
         f"move from {MOVES}; prop from {PROPS} shows what the line is about; prop2 optional, only to compare; "
         "'army' means many workers, 'mystery' a question box; vary the props. "
-        f"action from {ACTIONS}. "
+        f"action from {ACTIONS}. Use env, camera, move, prop and action names exactly as listed, never others. "
+        + ("Every 'say' must be written in Devanagari script, not in English letters. " if lang == "hi" else "") +
         'Return JSON: {"title": str (max 80 chars), "headline": str (max 6 words), "for_kids": bool, '
         '"description": str, "tags": [str], "scenes": [{"say": str, "caption": str, "env": str, "camera": str, '
         '"who": str, "move": str, "prop": str, "prop2": str, "action": str, "label": str (max 10 chars or empty), '
@@ -112,6 +113,12 @@ def write(lang, topic, source):
         x["who_says"] = x.get("who")  # character shown on screen
         x["who"] = "bolt" if x.get("who") == "girl" else "host"  # two voices
     return s
+
+
+def devanagari(script):
+    text = "".join(str(x.get("say")) for x in script.get("scenes", []))
+    hindi = sum("\u0900" <= c <= "\u097f" for c in text)
+    return hindi > sum(c.isascii() and c.isalpha() for c in text)
 
 
 def make_script(done, lang, subject="", forced=""):
@@ -126,7 +133,7 @@ def make_script(done, lang, subject="", forced=""):
     if feed:
         topics = ask(f"TRENDING NOW (youtube lines show popular styles; never copy them):\n{chr(10).join(feed)}\n\n"
                      f"Pick up to 5. Indian viewers love: video games, technology (GPUs, AI, phones), cricket and sport, movies and shows, space, famous people in the news for an achievement. Mix these and favour what is hottest right now. Each pick must come from an item above; never pick a generic subject just to fill the list. {SAFE} For each give the exact English "
-                     f"Wikipedia article title of the subject. Skip: {done[-200:]}. "
+                     f"Wikipedia article title of the subject, written in English letters even if the item is in Hindi. Skip: {done[-200:]}. "
                      "Return a JSON list of strings, best first; [] if none are suitable.")
     print("Language:", lang, "Trending picks:", topics, flush=True)
     if forced:
@@ -141,7 +148,11 @@ def make_script(done, lang, subject="", forced=""):
         source = (note + "\n\n" if note else "") + wiki(topic)
         if (len(source) < 2000 and not note) or (topic in done and not forced):
             continue
-        s = write(lang, topic, source)
+        for attempt in range(3):  # Hindi in English letters is pronounced badly
+            s = write(lang, topic, source)
+            if lang != "hi" or devanagari(s):
+                break
+            print("Script was not in Devanagari, writing again", flush=True)
         lines = [s.get("title")] + [(x.get("say"), x.get("caption")) for x in s.get("scenes", [])]
         check = ask("Check this script. Ignore questions, jokes and choices. Is every factual claim true"
                     + (" and supported by SOURCE (simple comparisons are fine)")
