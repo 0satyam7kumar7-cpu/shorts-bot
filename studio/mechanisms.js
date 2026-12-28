@@ -88,7 +88,7 @@ function teardown(t,focus,open){
     if(open>.7&&(!focus||hi))names.push([name,hi?540:860,hi?y-108:y,hi?50:30,hi?'#ffd23f':'#fff',300])}
   for(const n of names)write2d(...n); // drawn last, so no layer covers a name
   ui.restore();
-  write2d('illustration, not the real layout',540,428,28,'#b9b4cf')}
+  write2d('illustration, not the real layout',540,246,28,'#b9b4cf')}
 const spot=(part,extra)=>['INSIDE THE PHONE',t=>{teardown(t,part,1);if(extra)extra(t)}];
 Object.assign(MECHS,{
  phone:['INSIDE A SMARTPHONE',t=>{const c=t%8,open=c<6?ease(clamp(c/1.5)):1-ease(clamp((c-6)/1.5));teardown(t,c>2&&c<6?PARTS[Math.floor((c-2)/.8)%5][0]:'',open)}],
