@@ -15,7 +15,7 @@ def research():
     feed = trends.trending(main.UA, "hi")
     done = json.loads(main.HISTORY.read_text()) if main.HISTORY.exists() else []
     today = dt.datetime.now(IST).strftime("%d %B %Y")
-    ideas = main.ask(
+    prompt = (
         f"Today is {today}. You research topics for a Hindi YouTube Shorts channel for Indian viewers. "
         f"TRENDING NOW:\n{chr(10).join(feed)}\n\n{main.SAFE} "
         "Suggest 14 topics Indians would love to watch today, best first. Mix: at least 3 video games or gaming "
@@ -26,7 +26,15 @@ def research():
         "must be about that exact subject, never just its parent company or a general word. "
         f"Skip these already made: {done[-200:]}. "
         'Return a JSON list of {"idea": str (short catchy English video idea), "why": str (max 12 words, '
-        'simple English), "wiki": str (exact English Wikipedia article title)}.')
+        'simple English), "wiki": str (exact English Wikipedia article title)}. Use exactly these three keys.')
+    for attempt in range(3):  # the backup model sometimes ignores the format
+        ideas = main.ask(prompt)
+        if isinstance(ideas, dict):
+            ideas = next((v for v in ideas.values() if isinstance(v, list)), [])
+        ideas = [x for x in ideas if isinstance(x, dict) and all(x.get(k) for k in ("idea", "why", "wiki"))]
+        if len(ideas) >= 8:
+            break
+        print("Unexpected format, asking again", flush=True)
     good = []
     for x in ideas:
         try:
