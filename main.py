@@ -74,8 +74,12 @@ def write(lang, topic, source):
               else "simple, casual English")
     s = ask(
         f"Write and direct a 45-60 second 3D cartoon YouTube Short about {topic}. Use ONLY facts in SOURCE. {SAFE} "
-        "Make it a gripping mini story: a hook question, rising curiosity, 2-3 surprising facts, a payoff, and a "
-        "last line that leads back to the start. 12-14 short lines, 110-135 words in total. "
+        "Make it a gripping mini story. Line 1 is a surprising true statement or a vivid question about one "
+        "specific detail, never starting with 'Do you know'. Then build curiosity, give 2-3 surprising facts "
+        "and a payoff. The last line is a new, short thought that links back to the hook without repeating it. "
+        "Talk about the subject only: never mention the video, the characters, the place, or lines like "
+        "'let us go to the lab'. Never imply a link between two facts that SOURCE does not state (for example, "
+        "who did something first). 12-14 short lines, 110-135 words in total. "
         f"Each line is one shot. 'say' is spoken in {spoken}. 'caption' is natural, correct English with "
         "punctuation, matching the line, at most 12 words. Headline, labels, title and description are English. "
         f"Direct every shot like a film: env from {ENVS} (keep the same place for 3-4 shots, use at least 3 places); "

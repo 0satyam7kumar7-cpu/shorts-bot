@@ -3,7 +3,7 @@ const THEMES=[['#6fa8d6','#dcebd3','#d9b98a'],['#8b7fd6','#e8e0f5','#c7b4e8'],['
 const VARIANT=SPEC.variant, SHOTS=SPEC.shots, TOTAL=SHOTS.reduce((a,s)=>a+s.d,0);
 // each camera: [from, to, lookFrom, lookTo]
 const CAMS={
- drone:[[9,30,34],[1.5,4.2,12],[0,0,-5],[0,2,0]],
+ drone:[[6,19,24],[1.2,4,11.5],[0,0,-5],[0,2,0]],
  push:[[3,4.5,15],[-1,3.2,9.5],[0,2,0],[0,2.1,0]],
  orbit:[[9,4,7.5],[-7,4.6,8.5],[0,1.8,0],[0,1.8,0]],
  track:[[-5,3,11],[5,3,11],[-.4,1.9,0],[.4,1.9,0]],
@@ -24,15 +24,12 @@ function object(name,t,s,x,z,size){const fn=PROPS[name]; if(!fn)return; const u=
 function scene(s,t){
   (ENVS[s.env]||ENVS.city)(t);
   const has=!!s.who, two=s.prop2&&s.prop2!==s.prop&&PROPS[s.prop2], level=s.levels[Math.min(s.levels.length-1,Math.floor(t*12))]||0;
-  if(has){let x=-1.45,z=1.5,face=.28;
-    if(s.move==='walk'||s.move==='run'){const k=ease(t/(s.d*.6));x=-6+4.55*k;face=k<.95?1.3:.28}
+  if(has){let x=-1.05,z=1.4,face=.28;
+    if(s.move==='walk'||s.move==='run'){const k=ease(t/(s.d*.6));x=-6+4.95*k;face=k<.95?1.3:.28}
     const move=(s.move==='walk'||s.move==='run')&&t>s.d*.6?'talk':s.move;
     person(x,z,{girl:s.who==='girl',action:move,talk:level,face},t)}
-  if(s.prop){ if(two){object(s.prop,t,s,has?.5:-1.35,has?-.8:0,.6);object(s.prop2,Math.max(0,t-.6),s,has?2.1:1.35,has?.7:0,t>.6?.55:0)}
-    else object(s.prop,t,s,has?1.25:0,0,has?.82:1.05)}
-  const k=pop((t-.8)*3);
-  if(k>0&&s.label&&s.prop)label(s.label,has?1.35:(two?-1.35:0),.4,2.2,1.9*k,'#7b5cff',-.35);
-  if(k>0&&two&&s.label2)label(s.label2,has?1.7:1.35,has?3.4:3.6,.4,1.7*k,'#e4573d',0);
+  if(s.prop){ if(two){object(s.prop,t,s,has?.3:-1.1,has?-1:0,.55);object(s.prop2,Math.max(0,t-.6),s,has?1.45:1.1,has?.6:0,t>.6?.5:0)}
+    else object(s.prop,t,s,has?.95:0,0,has?.72:1)}
   for(let i=0;i<12;i++){const q=i*2.4+t*.5;box(.09,.09,.09,COLORS[i%5],[Math.cos(q)*4,1+((i*.7+t*.4)%4.5),Math.sin(q)*2-1],[t+i,t*2,0],{flat:true,glow:.6})}
 }
 function lines(words,max){const rows=[[]];let w=0;for(const word of words){const m=ui.measureText(word).width+22;if(w+m>max&&rows[rows.length-1].length){rows.push([]);w=0}rows[rows.length-1].push(word);w+=m}return rows}
@@ -54,14 +51,23 @@ function caption(s,t){ // natural phrases, each word lights up as it is spoken
 }
 function headline(text,t){ui.font='900 92px sans-serif';ui.textAlign='center';ui.textBaseline='middle';const rows=lines(text.toUpperCase().split(/\s+/),900),k=pop(t*2.5);
   ui.save();ui.translate(540,330);ui.scale(k,k);ui.lineJoin='round';rows.slice(0,3).forEach((r,i)=>{const y=(i-(rows.length-1)/2)*108;ui.lineWidth=20;ui.strokeStyle='#17122b';ui.strokeText(r.join(' '),0,y);ui.fillStyle=i%2?'#ffd23f':'#fff';ui.fillText(r.join(' '),0,y)});ui.restore()}
+function tags(s,t){ // key words as big flat stickers, always fully on screen
+  const k=pop((t-.5)*3); if(k<=0||!s.label)return;
+  const two=s.label2&&s.prop2, list=two?[[s.label,300,'#7b5cff'],[s.label2,780,'#e4573d']]:[[s.label,540,'#7b5cff']];
+  ui.font='900 72px sans-serif';ui.textAlign='center';ui.textBaseline='middle';
+  for(const [text,x,color] of list){const w=Math.min(two?440:900,ui.measureText(text).width+80);
+    ui.save();ui.translate(x,330);ui.rotate(-.04);ui.scale(k,k);ui.lineWidth=10;ui.strokeStyle='#17122b';ui.fillStyle=color;
+    ui.beginPath();ui.roundRect(-w/2,-62,w,124,30);ui.fill();ui.stroke();ui.fillStyle='#fff';ui.fillText(text,0,4,w-50);ui.restore()}
+}
 function frameAt(time){
   let n=0,t=time;while(n<SHOTS.length-1&&t>=SHOTS[n].d){t-=SHOTS[n].d;n++}
-  const s=SHOTS[n],k=ease(t/s.d)*.7+t/s.d*.3,c=CAMS[s.camera]||CAMS.push;
+  const s=SHOTS[n],k=s.camera==='drone'?1-Math.pow(1-Math.min(1,t/1.7),3):ease(t/s.d)*.7+t/s.d*.3,c=CAMS[s.camera]||CAMS.push;
   items=[];scene(s,t);
-  const whip=n>0?Math.max(0,1-t/.25):0,look=mix(c[2],c[3],k),cam=mix(look,mix(c[0],c[1],k),1.22);cam[0]+=whip*whip*8;
+  const whip=n>0?Math.max(0,1-t/.25):0,look=mix(c[2],c[3],k),cam=mix(look,mix(c[0],c[1],k),1.36);cam[0]+=whip*whip*8;
   render(cam,look,.74);
   ui.filter=whip>.05?`blur(${whip*14}px)`:'none';ui.drawImage(glc,0,0);ui.filter='none';
   if(n===0&&SPEC.headline)headline(SPEC.headline,t);
+  if(n>0)tags(s,t);
   caption(s,t);
   ui.fillStyle='#ffd23f';ui.fillRect(0,0,1080*time/TOTAL,12);
 }
