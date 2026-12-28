@@ -110,6 +110,12 @@ def write(lang, topic, source):
 
 
 def make_script(done, lang, subject="", forced=""):
+    ready = json.loads(Path("scripts.json").read_text()) if Path("scripts.json").exists() else {}
+    if forced in ready and lang == "hi":  # a script written and fact-checked beforehand
+        s = dict(ready[forced], topic=forced)
+        for x in s["scenes"]:
+            x["who_says"], x["who"] = x["who"], "host"
+        return s
     feed = [] if subject or forced else trends.trending(UA, lang)
     topics = []
     if feed:
