@@ -21,6 +21,9 @@ def research():
         "Suggest 14 topics Indians would love to watch today, best first. Mix: at least 3 video games or gaming "
         "(the owner likes topics such as GTA), 3 technology, 2 sports, 2 movies, shows or famous achievers, "
         "the rest anything hot. Prefer items in the feed or events in the next two weeks. Do not invent news. "
+        "The video is a facts story written ONLY from the Wikipedia article, so each idea must be something that "
+        "article can really deliver: no guides, how-to-find tips, rumours, prices or breaking details. The article "
+        "must be about that exact subject, never just its parent company or a general word. "
         f"Skip these already made: {done[-200:]}. "
         'Return a JSON list of {"idea": str (short catchy English video idea), "why": str (max 12 words, '
         'simple English), "wiki": str (exact English Wikipedia article title)}.')
