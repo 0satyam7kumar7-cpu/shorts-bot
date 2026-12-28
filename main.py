@@ -132,7 +132,7 @@ def make_script(done, lang, subject="", forced=""):
     topics = []
     if feed:
         topics = ask(f"TRENDING NOW (youtube lines show popular styles; never copy them):\n{chr(10).join(feed)}\n\n"
-                     f"Pick up to 5. Indian viewers love: video games, technology (GPUs, AI, phones), cricket and sport, movies and shows, space, famous people in the news for an achievement. Mix these and favour what is hottest right now. Each pick must come from an item above; never pick a generic subject just to fill the list. {SAFE} For each give the exact English "
+                     f"Pick up to 5. Indian viewers love: video games, technology (GPUs, AI, phones), cricket and sport, movies and shows, space, famous people in the news for an achievement. Mix these and favour what is hottest right now. Every pick must matter to young viewers in India; skip foreign names they are unlikely to know. Each pick must come from an item above; never pick a generic subject just to fill the list. {SAFE} For each give the exact English "
                      f"Wikipedia article title of the subject, written in English letters even if the item is in Hindi. Skip: {done[-200:]}. "
                      "Return a JSON list of strings, best first; [] if none are suitable.")
     print("Language:", lang, "Trending picks:", topics, flush=True)
@@ -156,7 +156,8 @@ def make_script(done, lang, subject="", forced=""):
         lines = [s.get("title")] + [(x.get("say"), x.get("caption")) for x in s.get("scenes", [])]
         check = ask("Check this script. Ignore questions, jokes and choices. Is every factual claim true"
                     + (" and supported by SOURCE (simple comparisons are fine)")
-                    + f', and is it all cheerful and family-friendly? Return JSON {{"ok": bool, "problems": [str]}}.\n'
+                    + f'? Every number, count and date must match SOURCE exactly, in both the spoken line and the caption. Also'
+                    f' is it all cheerful and family-friendly? Return JSON {{"ok": bool, "problems": [str]}}.\n'
                     f"SCRIPT: {json.dumps(lines, ensure_ascii=False)}\nSOURCE: {source}")
         if check.get("ok") is True and s.get("scenes"):
             s["topic"] = topic
