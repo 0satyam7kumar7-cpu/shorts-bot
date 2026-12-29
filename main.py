@@ -428,7 +428,14 @@ def make_one(done, channels, subject, preview, number, forced=""):
                 else:
                     out = tmp / "short.mp4"
                     render(version, audio, out, tmp, len(done))
-                    upload(out, version, token)
+                    try:
+                        upload(out, version, token)
+                    except Exception:  # keep the video, so it can be uploaded later with publish_run
+                        OUT.mkdir(exist_ok=True)
+                        shutil.copy(out, OUT / f"{number}-{lang}.mp4")
+                        (OUT / f"{number}-{lang}.json").write_text(json.dumps(dict(version, lang=lang), ensure_ascii=False))
+                        print("Upload refused; video saved as", f"{number}-{lang}", flush=True)
+                        raise
             ok.append(lang)
         except Exception as e:  # one failure must not block the rest
             print(lang, "channel failed:", type(e).__name__, e, flush=True)
