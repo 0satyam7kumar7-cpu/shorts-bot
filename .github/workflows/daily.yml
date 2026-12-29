@@ -63,8 +63,4 @@ jobs:
         with: {name: videos, path: out, retention-days: 7}
       - name: Remember used topics
         if: always()
-        run: |
-          git config user.name bot
-          git config user.email bot@users.noreply.github.com
-          if [ -f daily.json ]; then git add history.json daily.json; else git add history.json; fi
-          git diff --cached --quiet || { git commit -m "Add topic" && git pull --rebase && git push; }
+        run: sh save.sh
