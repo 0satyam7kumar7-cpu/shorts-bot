@@ -1,12 +1,9 @@
 name: Daily Short
 on:
   schedule:
-    # five videos a day, about every 5 hours (IST 6:00, 10:45, 15:30, 20:15, 01:00)
-    - cron: "30 0 * * *"
-    - cron: "15 5 * * *"
+    # two videos a day (IST 15:30 and 20:15)
     - cron: "0 10 * * *"
     - cron: "45 14 * * *"
-    - cron: "30 19 * * *"
   workflow_dispatch:
     inputs:
       count: {description: "How many videos", default: "1"}

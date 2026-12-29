@@ -15,7 +15,7 @@ const CAMS={
  dolly:[[0,3.2,16],[0,2.8,8],[0,2,0],[0,2.1,0]],
  spin:[[-10,5,4],[1.5,3.4,11],[0,1.8,0],[0,2,0]],
 };
-function object(name,t,s,x,z,size){const fn=PROPS[name]; if(!fn)return; const u=t/s.d;
+function object(name,t,s,x,z,size){const fn=PROPS[name]; if(!fn||act(name,t,s,x,z,size))return; const u=t/s.d;
   let y=0,ry=0,k=1,dx=0,a=clamp((t-.3)/Math.max(.8,s.d*.6));
   if(s.action==='drop'){const q=clamp(t/.55);y=(1-q*q)*7+(t>.55?Math.abs(Math.sin((t-.55)*9))*.5*Math.exp(-(t-.55)*5):0)}
   else if(s.action==='spin')ry=ease(u)*Math.PI*2;
@@ -25,9 +25,22 @@ function object(name,t,s,x,z,size){const fn=PROPS[name]; if(!fn)return; const u=
   else if(s.action==='fly')y=ease(u)*1.6+Math.sin(t*3)*.15;
   k*=Math.max(.01,pop(t*2.6));
   place([x+dx,y,z],size*k,ry+Math.sin(t*1.3)*.12,()=>fn(t,a))}
-function scene(s,t){
+function scene(s,t,n){
   (ENVS[s.env]||ENVS.city)(t);
-  const has=!!s.who, two=s.prop2&&s.prop2!==s.prop&&PROPS[s.prop2], level=s.levels[Math.min(s.levels.length-1,Math.floor(t*12))]||0;
+  const level0=s.levels[Math.min(s.levels.length-1,Math.floor(t*12))]||0;
+  if(FORMAT==='versus'&&SPEC.pair){ // the two rivals stand side by side; the one that scores jumps, the other shrinks
+    SPEC.pair.forEach((name,i)=>{const key='ab'[i],x=i?1.55:-1.55,mine=s.point===key,other=s.point&&!mine;
+      object(name,t,{...s,action:mine?'crash':n===0?(i?'slam':'roll'):other?'none':s.side===key?'heartbeat':'none'},x,.6,other?.5:s.side===key?.78:.66)});
+    if(s.who)person(0,-3,{girl:s.who==='girl',action:s.move==='walk'||s.move==='run'?'talk':s.move,talk:level0,face:s.side==='a'?-.5:s.side==='b'?.5:0},t);return}
+  if(FORMAT==='guess'){const r=FIRST('reveal');
+    if(n<r){object('mystery',t,{...s,action:s.countdown?'heartbeat':n===0?'crash':'bounce'},.8,0,.75);
+      if(s.who)person(-1.25,1.4,{girl:s.who==='girl',action:s.move,talk:level0,face:.35},t);return}
+    if(n===r){shards(.3,2,0,t/.9);shock(.3,0,t/.6)}}
+  if(FORMAT==='countdown'&&s.rank){const h=[0,1.3,.85,.5][Math.min(3,s.rank)],color=['','#f5c542','#c9d1dc','#d9935b'][Math.min(3,s.rank)];
+    box(2.5,h,1.8,color,[.75,h/2,-.3]);label('#'+s.rank,.75,h/2,.62,1.3,color);
+    const from=items.length;object(s.prop,t,s,.75,-.3,.62);for(let i=from;i<items.length;i++){const lift=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,h,0,1]);items[i].pm=items[i].pm?mul(lift,items[i].pm):lift}
+    if(s.who)person(-1.35,1.5,{girl:s.who==='girl',action:s.move,talk:level0,face:.4},t);return}
+  const has=!!s.who, two=s.prop2&&s.prop2!==s.prop&&PROPS[s.prop2], level=level0;
   if(has){let x=-1.05,z=1.4,face=.28;
     if(s.move==='walk'||s.move==='run'){const k=ease(t/(s.d*.6));x=-6+4.95*k;face=k<.95?1.3:.28}
     const move=(s.move==='walk'||s.move==='run')&&t>s.d*.6?'talk':s.move;
@@ -47,10 +60,10 @@ function caption(s,t){ // natural phrases, each word lights up as it is spoken
   const rows=lines(words,860),age=t-before/total*s.d*.95,z=1+.08*Math.max(0,1-age*8),h=92;
   const width=Math.max(...rows.map(r=>r.reduce((a,w)=>a+ui.measureText(w).width+22,-22)));
   ui.save();ui.translate(540,1450);ui.scale(z,z);
-  ui.fillStyle='rgba(18,14,34,.82)';ui.beginPath();ui.roundRect(-width/2-38,-rows.length*h/2-24,width+76,rows.length*h+48,34);ui.fill();
+  ui.fillStyle=LOOK.bar;ui.beginPath();ui.roundRect(-width/2-38,-rows.length*h/2-24,width+76,rows.length*h+48,34);ui.fill();
   let n=0;rows.forEach((r,y)=>{let x=-r.reduce((a,w)=>a+ui.measureText(w).width+22,-22)/2;const cy=(y-(rows.length-1)/2)*h;
     for(const w of r){const m=ui.measureText(w).width;
-      if(n===cur){ui.fillStyle='#ffd23f';ui.beginPath();ui.roundRect(x-10,cy-42,m+20,84,16);ui.fill();ui.fillStyle='#17122b'}else ui.fillStyle=n<cur?'#ffffff':'#b9b4cf';
+      if(n===cur){ui.fillStyle=LOOK.hi;ui.beginPath();ui.roundRect(x-10,cy-42,m+20,84,16);ui.fill();ui.fillStyle=LOOK.ink}else ui.fillStyle=n<cur?'#ffffff':'#b9b4cf';
       ui.fillText(w,x,cy+3);x+=m+22;n++}});ui.restore();
 }
 function headline(text,t){ui.font='900 92px sans-serif';ui.textAlign='center';ui.textBaseline='middle';const rows=lines(text.toUpperCase().split(/\s+/),900),k=pop(t*2.5);
@@ -88,16 +101,17 @@ function frameAt(time){
   const s=SHOTS[n],k=s.camera==='drone'?1-Math.pow(1-Math.min(1,t/1.7),3):ease(t/s.d)*.7+t/s.d*.3,c=CAMS[s.camera]||CAMS.push;
   if(MECHS[s.mechanism]){ // a diagram replaces the 3D scene; it keeps running across neighbouring shots
     let since=t;for(let i=n-1;i>=0&&SHOTS[i].mechanism===s.mechanism;i--)since+=SHOTS[i].d;
-    mechanism(s.mechanism,since);if(n>0)tags(s,t);caption(s,t);ui.fillStyle='#ffd23f';ui.fillRect(0,0,1080*time/TOTAL,12);return}
-  items=[];scene(s,t);
+    mechanism(s.mechanism,since);if(n>0)tags(s,t);caption(s,t);ui.fillStyle=LOOK.hi;ui.fillRect(0,0,1080*time/TOTAL,12);return}
+  items=[];scene(s,t,n);
   const whip=n>0?Math.max(0,1-t/.25):0,look=mix(c[2],c[3],k),cam=mix(look,mix(c[0],c[1],k),1.36);cam[0]+=whip*whip*8;
   const hit=s.action==='drop'&&t>.55?Math.exp(-(t-.55)*9):0;cam[0]+=Math.sin(t*75)*hit*.35;cam[1]+=Math.cos(t*63)*hit*.3;
   render(cam,look,s.camera==='dolly'?.6+.3*k:.74);
   ui.filter=whip>.05?`blur(${whip*14}px)`:'none';ui.drawImage(glc,0,0);ui.filter='none';
   film(s,n,t);weather(s.env,time);
   if(n===SHOTS.length-1)fireworks(t);
-  if(n===0&&SPEC.headline)headline(SPEC.headline,t);
-  if(n>0){if(s.label)burst(t,540,330);tags(s,t)}
+  if(n===0&&SPEC.headline){ui.save();if(FORMAT!=='story')ui.translate(0,270);headline(SPEC.headline,t);ui.restore()}
+  if(FORMAT==='story'&&n>0){if(s.label)burst(t,540,330);tags(s,t)}
+  hud(n,t,s,time);
   caption(s,t);
-  ui.fillStyle='#ffd23f';ui.fillRect(0,0,1080*time/TOTAL,12);
+  ui.fillStyle=LOOK.hi;ui.fillRect(0,0,1080*time/TOTAL,12);
 }

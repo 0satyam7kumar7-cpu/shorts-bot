@@ -4,7 +4,7 @@ const SKIN=['#f2b98c','#d99a6c','#f7cba4'];
 function person(x,z,o,t){ // o: {girl, action, talk, face}
   const act=o.action||'talk', walking=act==='walk', run=act==='run';
   const sw=walking?Math.sin(t*7)*.6:run?Math.sin(t*11)*.9:0, hop=act==='jump'?Math.abs(Math.sin(t*5))*.9:(walking||run?Math.abs(Math.sin(t*7))*.1:Math.sin(t*2)*.02);
-  const shirt=o.girl?'#ef6f91':'#3d8fe4', skin=SKIN[o.girl?2:0];
+  const shirt=o.girl?LOOK.girl:LOOK.boy, skin=SKIN[o.girl?2:0];
   joint([x,hop,z],[0,o.face||0,0],()=>{
     for(const s of [-1,1])joint([s*.22,1.15,0],[s*sw,0,0],()=>{box(.3,1.05,.32,'#3b4a6b',[0,-.55,0]);box(.34,.2,.52,'#f4f6fb',[0,-1.07,.1])});
     box(.86,1.05,.5,shirt,[0,1.68,0]);
@@ -20,6 +20,9 @@ function person(x,z,o,t){ // o: {girl, action, talk, face}
       box(1.12,.42,1,o.girl?'#5a3424':'#2b2430',[0,1.0,-.04],[0,0,0],{round:.2});
       if(o.girl){box(1.12,1,.3,'#5a3424',[0,.55,-.42]);for(const s of [-1,1])add(sphere(.2),'#f2b33d',[s*.56,.86,-.1])}
       else box(.8,.2,.3,'#2b2430',[.15,.98,.44],[0,0,.12]);
+      if(FORMAT==='guess')for(const s of [-1,1]){box(.34,.28,.04,'#41f0ff',[s*.22,.63,.5],[0,0,0],{flat:true,glow:.5});box(.36,.05,.05,'#14062e',[s*.22,.78,.5],[0,0,0],{flat:true})}
+      if(FORMAT==='versus'){box(1.16,.2,1.04,o.girl?'#2f6fd6':'#d1495b',[0,.92,0]);box(.2,.16,.1,'#ffffff',[0,.92,.53],[0,0,0],{flat:true})}
+      if(FORMAT==='countdown'){box(1.1,.34,1,o.girl?'#f28c28':'#2f9e63',[0,1.22,0],[0,0,0],{round:.16});box(.8,.1,.5,'#241503',[0,1.08,.66])}
       const blink=(t%3.1)<.12?.02:.11;
       for(const s of [-1,1]){box(.15,blink,.06,'#1d1a26',[s*.22,.63,.46],[0,0,0],{flat:true,round:.05});
         box(.22,.06,.05,'#2b2430',[s*.22,act==='think'&&s>0?.86:.8,.46],[0,0,0],{flat:true})}
