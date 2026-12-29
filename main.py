@@ -1,5 +1,5 @@
 """Daily YouTube Short: topic -> script -> voice -> video -> upload."""
-import asyncio, json, math, os, random, re, subprocess, sys, tempfile, time
+import asyncio, json, math, os, random, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 import requests
