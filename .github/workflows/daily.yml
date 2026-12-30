@@ -1,9 +1,6 @@
 name: Daily Short
 on:
-  schedule:
-    # two videos a day (IST 15:30 and 20:15)
-    - cron: "0 10 * * *"
-    - cron: "45 14 * * *"
+  # automatic runs are off: the owner wants only the step-by-step build style (build.yml)
   workflow_dispatch:
     inputs:
       count: {description: "How many videos", default: "1"}

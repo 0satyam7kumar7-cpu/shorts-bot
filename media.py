@@ -11,7 +11,7 @@ def dramatic_voice(scenes, tmp, lang):
               "bolt": ("Hindi" if lang == "hi" else "English") + " young woman chatting with a friend: curious, surprised, lively"}
     voices = {"host": os.getenv("TTS_VOICE") or "Puck", "bolt": os.getenv("BOLT_VOICE") or "Leda"}
     parts = [{"text": s["say"] + " <long pause>",
-              "speech_metadata": {"speaker": s.get("who", "host"), "style": styles.get(s.get("who"), styles["host"])}}
+              "speech_metadata": {"speaker": s.get("who", "host"), "style": styles.get(s.get("who"), styles["host"]) + (", " + s["mood"] if s.get("mood") else "")}}
              for s in scenes]
     speakers = [{"speaker": k, "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": v}}} for k, v in voices.items()]
     if len({s.get("who", "host") for s in scenes}) == 1:  # one narrator

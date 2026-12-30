@@ -1,7 +1,14 @@
 name: Build video
 on:
+  schedule:
+    # started about 90 minutes before the publishing time (IST 8:00, 13:00, 18:00, 20:30)
+    - cron: "7 1 * * *"
+    - cron: "7 6 * * *"
+    - cron: "7 11 * * *"
+    - cron: "37 13 * * *"
   workflow_dispatch:
     inputs:
+      idea: {description: "base:goal, e.g. bed:plane (empty = next in line)", default: ""}
       preview: {description: "true = build only, do not upload", default: "false"}
 concurrency:
   group: build
@@ -27,9 +34,18 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           PREVIEW: ${{ inputs.preview }}
+          IDEA: ${{ inputs.idea }}
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: build-video, path: out, retention-days: 7, if-no-files-found: ignore}
+      - name: Remember used ideas
+        if: success() && inputs.preview != 'true'
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add builds.json
+          git diff --cached --quiet && exit 0
+          git commit -qm "Add build idea"
+          for i in 1 2 3 4 5; do git pull -q --rebase && git push -q && exit 0; sleep 10; done; exit 1
       - name: Frame sheet for checking
         if: always()
         run: |
