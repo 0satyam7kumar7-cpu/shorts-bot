@@ -427,6 +427,12 @@ def make_one(done, channels, subject, preview, number, forced=""):
                 tmp = Path(t)
                 audio = (media.dramatic_voice(version["scenes"], tmp, lang)
                          or asyncio.run(speak(version["scenes"], tmp, lang)))
+                for i, sc in enumerate(version["scenes"]):  # the owner's own recording replaces the AI line
+                    mine = Path("voice") / f"{sc.get('voice')}.wav"
+                    if sc.get("voice") and lang == "hi" and mine.exists():
+                        audio[i] = mine.resolve()
+                        if "own voice" not in version["description"]:
+                            version["description"] += "\nSome lines are in my own voice."
                 if preview:
                     OUT.mkdir(exist_ok=True)
                     name = f"{number}-{lang}"

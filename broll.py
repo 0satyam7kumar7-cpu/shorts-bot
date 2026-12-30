@@ -49,7 +49,7 @@ def approve(wanted):
     for model in MODELS:
         try:
             r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                              headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=180,
+                              headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=300,
                               json={"contents": [{"role": "user", "parts": parts}],
                                     "generationConfig": {"responseMimeType": "application/json"}})
             r.raise_for_status()
