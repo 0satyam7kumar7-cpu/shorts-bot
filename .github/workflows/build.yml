@@ -1,0 +1,43 @@
+name: Build video
+on:
+  workflow_dispatch:
+    inputs:
+      preview: {description: "true = build only, do not upload", default: "false"}
+concurrency:
+  group: build
+permissions:
+  contents: write
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-liberation
+      - run: pip install numpy requests edge-tts piper-tts playwright google-api-python-client google-auth
+      - run: python -m playwright install --with-deps chromium
+      - run: python build.py
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          PREVIEW: ${{ inputs.preview }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: build-video, path: out, retention-days: 7, if-no-files-found: ignore}
+      - name: Frame sheet for checking
+        if: always()
+        run: |
+          [ -f out/build.mp4 ] || exit 0
+          mkdir sheets
+          d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 out/build.mp4)
+          ffmpeg -v error -i out/build.mp4 -vf "fps=24/$d,scale=270:480,tile=6x4" -frames:v 1 -q:v 4 sheets/build.jpg
+          cp out/build.json sheets/
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git checkout -q --orphan preview && git rm -rqf --cached . && git add sheets && git commit -qm "preview sheets"
+          git push -qf origin preview

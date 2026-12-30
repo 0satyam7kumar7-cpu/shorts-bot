@@ -17,6 +17,8 @@ def render(spec, audio, out, stills=None):
     wide = bool(spec.get("wide"))
     size = (1920, 1080) if wide else (1080, 1920)
     files = FILES[:-2] + ("formats.js", "long.js") if wide else FILES
+    if spec.get("build"):
+        files = FILES[:-2] + ("formats.js", "build.js")
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
         page = browser.new_page()
