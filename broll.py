@@ -58,9 +58,9 @@ def approve(wanted):
                 continue
             parts += [{"text": f"candidate {i}"},
                       {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(picture).decode()}}]
-    for attempt, model in enumerate(MODELS * 2):
-        if attempt == len(MODELS):
-            time.sleep(60)  # the free limit is often only a per-minute one
+    for attempt, model in enumerate(MODELS * 3):
+        if attempt >= len(MODELS) and attempt % len(MODELS) == 0:
+            time.sleep(60 * attempt // len(MODELS))  # busy, or a per-minute free limit
         try:
             r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                               headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=300,

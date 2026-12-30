@@ -27,9 +27,9 @@ UA = {"User-Agent": "shorts-bot/1.0 (https://github.com/0satyam7kumar7-cpu/short
 def ask(prompt):
     """Call Gemini and return parsed JSON."""
     err = None
-    for attempt, model in enumerate(MODELS * 3):
-        if attempt >= len(MODELS):
-            time.sleep(20)  # busy or rate-limited: wait, then retry
+    for attempt, model in enumerate(MODELS * 5):
+        if attempt >= len(MODELS):  # busy or rate-limited: wait longer each round, about 12 minutes in all
+            time.sleep((0, 20, 45, 90, 180)[attempt // len(MODELS)])
         try:
             r = requests.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
