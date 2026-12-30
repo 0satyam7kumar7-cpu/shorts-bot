@@ -1,39 +1,62 @@
-"""Real stock clips (Pixabay) that play behind the narration on some shots. Free licence, no match or TV footage."""
+"""Real stock clips (Pixabay) that play behind the narration on some shots. Free licence, no match or TV footage.
+Search words alone are not enough ("cricket" also finds insects), so every clip's picture is looked at first."""
+import base64
+import json
 import os
 import subprocess
 
 import requests
 
 FPS = 24
+MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
 
 
-def find(query, used, tmp):
-    """Download the best unused clip whose tags match the search. Returns (file, credit) or None."""
+def candidates(query):
     key = os.getenv("PIXABAY_API_KEY")
-    if not key or not query:
-        return None
     try:
         r = requests.get("https://pixabay.com/api/videos/", timeout=60,
-                         params={"key": key, "q": query[:90], "safesearch": "true", "per_page": 20, "video_type": "film"})
+                         params={"key": key, "q": query[:90], "safesearch": "true", "per_page": 30, "video_type": "film"})
         if not r.ok:
             print("Pixabay said", r.status_code, "for", query, flush=True)
-            return None
+            return []
         words = [w for w in query.lower().split() if len(w) > 2]
-        hits = [h for h in r.json().get("hits", [])
-                if h["id"] not in used and h.get("duration", 0) >= 3 and words and words[0] in h.get("tags", "").lower()]  # the first word is the subject
-        if not hits:
-            print("No clip for", query, flush=True)
-            return None
-        # most matching words first, then the sharpest
-        hit = max(hits[:10], key=lambda h: (sum(w in h["tags"].lower() for w in words), h["videos"]["medium"]["height"]))
-        used.add(hit["id"])
-        path = tmp / f"clip{hit['id']}.mp4"
-        path.write_bytes(requests.get(hit["videos"]["medium"]["url"], timeout=120).content)
-        print("Clip for", query, "->", hit.get("pageURL"), flush=True)
-        return path, hit.get("user", "")
-    except Exception as e:  # a missing clip just means the animation is used; never print the request (it has the key)
-        print("Clip failed for", query, type(e).__name__, flush=True)
-        return None
+        insects = ("insect", "grasshopper", "locust", "beetle", "bug")
+        hits = [h for h in r.json().get("hits", []) if h.get("duration", 0) >= 3
+                and not (words[:1] == ["cricket"] and any(x in h.get("tags", "").lower() for x in insects))]
+        hits.sort(key=lambda h: -sum(w in h.get("tags", "").lower() for w in words))
+        return hits[:6]
+    except Exception as e:  # never print the request itself (it holds the key)
+        print("Clip search failed for", query, type(e).__name__, flush=True)
+        return []
+
+
+def approve(wanted):
+    """wanted: [(line, query, hits)]. Returns for each the positions of the pictures that really fit, best first."""
+    parts = [{"text": "For each numbered request, look at its candidate pictures (frames of stock videos) and list the "
+              "ones that clearly show what the search asks for and suit the narration line, best first. The sport "
+              "cricket is not the insect. Reject anything unrelated, misleading, gloomy, showing a brand or a famous "
+              "person, or looking like a TV broadcast. An empty list is better than a weak picture. Return JSON "
+              '{"choices": [[int]]} with one list per request.'}]
+    for n, (line, query, hits) in enumerate(wanted):
+        parts.append({"text": f"REQUEST {n}: search '{query}'; narration: {line}"})
+        for i, h in enumerate(hits):
+            try:
+                picture = requests.get(h["videos"]["medium"]["thumbnail"], timeout=30).content
+            except Exception:
+                continue
+            parts += [{"text": f"candidate {i}"},
+                      {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(picture).decode()}}]
+    for model in MODELS:
+        try:
+            r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                              headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=180,
+                              json={"contents": [{"role": "user", "parts": parts}],
+                                    "generationConfig": {"responseMimeType": "application/json"}})
+            r.raise_for_status()
+            return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])["choices"]
+        except Exception as e:
+            print(model, "could not check the clips:", type(e).__name__, flush=True)
+    return []  # unchecked clips are never used
 
 
 def frames(path, seconds, out):
@@ -46,17 +69,34 @@ def frames(path, seconds, out):
 
 
 def attach(scenes, lengths, tmp):
-    """For each scene that asks for a clip: fetch it, set scene['clip_dir'] and return the videographers' names."""
-    used, names = set(), []
-    for i, (scene, length) in enumerate(zip(scenes, lengths)):
+    """For each scene that asks for a clip: set scene['clip_dir'] and return the videographers' names."""
+    asking, found = [], {}
+    for i, scene in enumerate(scenes):
         scene.pop("clip_dir", None)
-        if scene.get("mechanism"):
+        query = str(scene.get("clip") or "")
+        if query and not scene.get("mechanism") and os.getenv("PIXABAY_API_KEY"):
+            found[query] = found[query] if query in found else candidates(query)
+            if found[query]:
+                asking.append((i, query))
+    if not asking:
+        return []
+    queries = list(dict.fromkeys(q for _, q in asking))
+    lines = {q: " / ".join(str(scenes[i].get("caption")) for i, x in asking if x == q) for q in queries}
+    choices = approve([(lines[q], q, found[q]) for q in queries])
+    good = {q: [found[q][j] for j in c if isinstance(j, int) and 0 <= j < len(found[q])] for q, c in zip(queries, choices)}
+    used, names = set(), []
+    for i, query in asking:
+        hit = next((h for h in good.get(query, []) if h["id"] not in used), None)
+        if not hit:
+            print("No suitable clip for", query, "- using animation", flush=True)
             continue
-        found = find(str(scene.get("clip") or ""), used, tmp)
-        if found:
-            try:
-                scene["clip_dir"] = frames(found[0], length, tmp / f"frames{i}")
-                names.append(found[1])
-            except subprocess.CalledProcessError:
-                print("Could not read the clip for scene", i, flush=True)
+        used.add(hit["id"])
+        try:
+            path = tmp / f"clip{hit['id']}.mp4"
+            path.write_bytes(requests.get(hit["videos"]["medium"]["url"], timeout=120).content)
+            scenes[i]["clip_dir"] = frames(path, lengths[i], tmp / f"frames{i}")
+            names.append(hit.get("user", ""))
+            print("Clip for", query, "->", hit.get("pageURL"), flush=True)
+        except Exception as e:
+            print("Could not use a clip for", query, type(e).__name__, flush=True)
     return sorted(set(x for x in names if x))
