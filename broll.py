@@ -4,10 +4,12 @@ import base64
 import json
 import os
 import subprocess
+import time
 
 import requests
 
 FPS = 24
+MOVING = 2.0  # average brightness change (0-255) that counts as a moving picture
 MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite")
 
 
@@ -24,7 +26,7 @@ def candidates(query):
         hits = [h for h in r.json().get("hits", []) if h.get("duration", 0) >= 3
                 and not (words[:1] == ["cricket"] and any(x in h.get("tags", "").lower() for x in insects))]
         hits.sort(key=lambda h: -sum(w in h.get("tags", "").lower() for w in words))
-        return hits[:6]
+        return hits[:4]
     except Exception as e:  # never print the request itself (it holds the key)
         print("Clip search failed for", query, type(e).__name__, flush=True)
         return []
@@ -56,7 +58,9 @@ def approve(wanted):
                 continue
             parts += [{"text": f"candidate {i}"},
                       {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(picture).decode()}}]
-    for model in MODELS:
+    for attempt, model in enumerate(MODELS * 2):
+        if attempt == len(MODELS):
+            time.sleep(60)  # the free limit is often only a per-minute one
         try:
             r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                               headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=300,
@@ -67,6 +71,17 @@ def approve(wanted):
         except Exception as e:
             print(model, "could not check the clips:", type(e).__name__, flush=True)
     return []  # unchecked clips are never used
+
+
+def motion(path):
+    """How much the picture changes from moment to moment; a still shot looks like a photo and scores near zero."""
+    raw = subprocess.check_output(["ffmpeg", "-v", "error", "-t", "6", "-i", str(path), "-vf",
+                                   "fps=4,scale=64:36,format=gray", "-f", "rawvideo", "-"])
+    size = 64 * 36
+    shots = [raw[i:i + size] for i in range(0, len(raw) - size + 1, size)]
+    if len(shots) < 2:
+        return 0
+    return sum(sum(abs(x - y) for x, y in zip(a, b)) / size for a, b in zip(shots, shots[1:])) / (len(shots) - 1)
 
 
 def frames(path, seconds, out):
@@ -101,17 +116,23 @@ def attach(scenes, lengths, tmp):
     good.update({q: found[q] for _, q in asking if q.startswith("id ")})
     used, names = set(), []
     for i, query in asking:
-        hit = next((h for h in good.get(query, []) if h["id"] not in used), None)
-        if not hit:
+        chosen = None
+        for hit in [h for h in good.get(query, []) if h["id"] not in used][:3]:
+            try:
+                path = tmp / f"clip{hit['id']}.mp4"
+                path.write_bytes(requests.get(hit["videos"]["medium"]["url"], timeout=120).content)
+                if motion(path) < MOVING:
+                    print("Skipped a still clip", hit.get("pageURL"), flush=True)
+                    continue
+                scenes[i]["clip_dir"] = frames(path, lengths[i], tmp / f"frames{i}")
+                chosen = hit
+                break
+            except Exception as e:
+                print("Could not use a clip for", query, type(e).__name__, flush=True)
+        if chosen:
+            used.add(chosen["id"])
+            names.append(chosen.get("user", ""))
+            print("Clip for", query, "->", chosen.get("pageURL"), flush=True)
+        else:
             print("No suitable clip for", query, "- using animation", flush=True)
-            continue
-        used.add(hit["id"])
-        try:
-            path = tmp / f"clip{hit['id']}.mp4"
-            path.write_bytes(requests.get(hit["videos"]["medium"]["url"], timeout=120).content)
-            scenes[i]["clip_dir"] = frames(path, lengths[i], tmp / f"frames{i}")
-            names.append(hit.get("user", ""))
-            print("Clip for", query, "->", hit.get("pageURL"), flush=True)
-        except Exception as e:
-            print("Could not use a clip for", query, type(e).__name__, flush=True)
     return sorted(set(x for x in names if x))

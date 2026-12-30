@@ -102,7 +102,7 @@ NEEDS = {
 
 
 # The formats take turns, so two videos in a row never look or play the same.
-FORMATS = ["guess", "versus", "countdown", "story"]
+FORMATS = ["story", "countdown"]  # informative only: the owner dropped guessing and contest videos
 FORMAT_RULES = {
     "story": "",
     "guess": ("FORMAT 'GUESS IT': viewers guess what SOURCE is about before it is revealed. Return also 'answer' (the name, "
@@ -165,9 +165,9 @@ def write(lang, topic, source, fmt="story"):
         '"label2": str, "mechanism": str}]}\n'
         + FORMAT_RULES[fmt]
         + ("A scene may also carry: clue, countdown, reveal (bool), rank (int), point, side ('a', 'b' or ''). " if fmt != "story" else "")
-        + ("Add clip: an English stock-footage search of 2-3 plain words (like 'cricket stadium crowd') on 4-6 lines where "
-           "real footage would grab attention, always on line 1. Never a person's name, brand, team or match; never "
-           "something that gives away a guessing answer before the reveal. " if os.getenv("BROLL") == "true" else "")
+        + ("Real footage is what viewers want: add clip, an English stock-video search of 2-3 plain words, to EVERY line "
+           "that real life can show (like 'tiger walking forest', 'hands using smartphone', 'rocket launch'). Ask for things "
+           "that move. The first word names the main subject. Never a person's name, brand, team or match. " if os.getenv("BROLL") == "true" else "")
         + ("Use actions crash, roll, assemble, launch, slam and heartbeat where they suit the object. ")
         + (HOT_STYLE if HOT and fmt == "story" else "")
         + (f"REQUIRED: set mechanism to '{needed(topic)}' on 3 neighbouring lines (from line 3) that explain how it "
@@ -418,6 +418,13 @@ def make_one(done, channels, subject, preview, number, forced=""):
     if not s:
         return None
     ok = []
+    mine = [("opinion", "मेरा तो मानना है, ये कमाल की चीज़ है।", "I think this is just amazing."),
+            ("comment", "आपको क्या लगता है? Comment में बताओ।", "What do you think? Tell me in the comments.")]
+    if base_lang == "hi" and s.get("scenes") and not any(x.get("voice") for x in s["scenes"]):
+        for name, say, caption in mine:  # the video ends in the owner's own voice
+            if (Path("voice") / f"{name}.wav").exists():
+                s["scenes"].append(dict(s["scenes"][-1], say=say, caption=caption, voice=name, label="", mechanism="",
+                                        who="host", who_says="boy", clue=False, countdown=False, reveal=False, point=""))
     for lang, token in channels:
         try:
             version = to_hindi(s) if lang == "hi" and base_lang == "en" else s

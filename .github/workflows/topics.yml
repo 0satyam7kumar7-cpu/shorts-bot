@@ -22,7 +22,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-          BROLL: ${{ vars.BROLL }}
+          BROLL: ${{ vars.BROLL || 'true' }}
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
           GH_TOKEN: ${{ github.token }}
   make:
