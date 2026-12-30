@@ -30,6 +30,16 @@ def candidates(query):
         return []
 
 
+def by_id(number):
+    try:
+        r = requests.get("https://pixabay.com/api/videos/", timeout=60,
+                         params={"key": os.environ["PIXABAY_API_KEY"], "id": number})
+        return r.json().get("hits", []) if r.ok else []
+    except Exception as e:
+        print("Clip lookup failed", type(e).__name__, flush=True)
+        return []
+
+
 def approve(wanted):
     """wanted: [(line, query, hits)]. Returns for each the positions of the pictures that really fit, best first."""
     parts = [{"text": "For each numbered request, look at its candidate pictures (frames of stock videos) and list the "
@@ -73,6 +83,10 @@ def attach(scenes, lengths, tmp):
     asking, found = [], {}
     for i, scene in enumerate(scenes):
         scene.pop("clip_dir", None)
+        if scene.get("clip_id") and os.getenv("PIXABAY_API_KEY"):  # a clip already looked at and chosen
+            found[f"id {scene['clip_id']}"] = by_id(scene["clip_id"])
+            asking.append((i, f"id {scene['clip_id']}"))
+            continue
         query = str(scene.get("clip") or "")
         if query and not scene.get("mechanism") and os.getenv("PIXABAY_API_KEY"):
             found[query] = found[query] if query in found else candidates(query)
@@ -80,10 +94,11 @@ def attach(scenes, lengths, tmp):
                 asking.append((i, query))
     if not asking:
         return []
-    queries = list(dict.fromkeys(q for _, q in asking))
+    queries = list(dict.fromkeys(q for _, q in asking if not q.startswith("id ")))
     lines = {q: " / ".join(str(scenes[i].get("caption")) for i, x in asking if x == q) for q in queries}
-    choices = approve([(lines[q], q, found[q]) for q in queries])
+    choices = approve([(lines[q], q, found[q]) for q in queries]) if queries else []
     good = {q: [found[q][j] for j in c if isinstance(j, int) and 0 <= j < len(found[q])] for q, c in zip(queries, choices)}
+    good.update({q: found[q] for _, q in asking if q.startswith("id ")})
     used, names = set(), []
     for i, query in asking:
         hit = next((h for h in good.get(query, []) if h["id"] not in used), None)
