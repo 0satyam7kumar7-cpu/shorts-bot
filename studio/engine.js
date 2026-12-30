@@ -1,5 +1,5 @@
 // Small toon-shaded 3D engine (WebGL2): rounded solids, outlines, soft shadows, text cards.
-const W = 1080, H = 1920;
+const WIDE = typeof SPEC !== 'undefined' && !!SPEC.wide, W = WIDE ? 1920 : 1080, H = WIDE ? 1080 : 1920;
 const out = document.getElementById('out'), ui = out.getContext('2d');
 const glc = document.createElement('canvas'); glc.width = W; glc.height = H;
 const gl = glc.getContext('webgl2', {antialias: true, preserveDrawingBuffer: true});

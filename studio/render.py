@@ -14,14 +14,17 @@ FILES = ("engine.js", "props.js", "library.js", "world.js", "extra.js", "more.js
 
 
 def render(spec, audio, out, stills=None):
+    wide = bool(spec.get("wide"))
+    size = (1920, 1080) if wide else (1080, 1920)
+    files = FILES[:-2] + ("formats.js", "long.js") if wide else FILES
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
         page = browser.new_page()
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.set_content('<canvas id="out" width="1080" height="1920"></canvas>')
+        page.set_content(f'<canvas id="out" width="{size[0]}" height="{size[1]}"></canvas>')
         page.add_script_tag(content="const SPEC = " + json.dumps(spec))
-        for name in FILES:
+        for name in files:
             page.add_script_tag(content=(HERE / name).read_text())
         if errors:
             raise RuntimeError(errors)

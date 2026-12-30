@@ -84,16 +84,16 @@ def motion(path):
     return sum(sum(abs(x - y) for x, y in zip(a, b)) / size for a, b in zip(shots, shots[1:])) / (len(shots) - 1)
 
 
-def frames(path, seconds, out):
+def frames(path, seconds, out, size=(1080, 1920)):
     """Cut the clip into upright 1080x1920 pictures, looping it if it is shorter than the shot."""
     out.mkdir()
     subprocess.run(["ffmpeg", "-v", "error", "-stream_loop", "-1", "-i", str(path), "-t", f"{seconds + .1:.2f}",
-                    "-vf", f"fps={FPS},scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920",
+                    "-vf", f"fps={FPS},scale={size[0]}:{size[1]}:force_original_aspect_ratio=increase,crop={size[0]}:{size[1]}",
                     "-q:v", "4", str(out / "%05d.jpg")], check=True)
     return str(out)
 
 
-def attach(scenes, lengths, tmp):
+def attach(scenes, lengths, tmp, size=(1080, 1920)):
     """For each scene that asks for a clip: set scene['clip_dir'] and return the videographers' names."""
     asking, found = [], {}
     for i, scene in enumerate(scenes):
@@ -111,7 +111,11 @@ def attach(scenes, lengths, tmp):
         return []
     queries = list(dict.fromkeys(q for _, q in asking if not q.startswith("id ")))
     lines = {q: " / ".join(str(scenes[i].get("caption")) for i, x in asking if x == q) for q in queries}
-    choices = approve([(lines[q], q, found[q]) for q in queries]) if queries else []
+    choices = []
+    for start in range(0, len(queries), 8):  # a few at a time, so a long video's check is not too big
+        group = queries[start:start + 8]
+        answer = approve([(lines[q], q, found[q]) for q in group])
+        choices += (list(answer) + [[]] * len(group))[:len(group)]
     good = {q: [found[q][j] for j in c if isinstance(j, int) and 0 <= j < len(found[q])] for q, c in zip(queries, choices)}
     good.update({q: found[q] for _, q in asking if q.startswith("id ")})
     used, names = set(), []
@@ -124,7 +128,7 @@ def attach(scenes, lengths, tmp):
                 if motion(path) < MOVING:
                     print("Skipped a still clip", hit.get("pageURL"), flush=True)
                     continue
-                scenes[i]["clip_dir"] = frames(path, lengths[i], tmp / f"frames{i}")
+                scenes[i]["clip_dir"] = frames(path, lengths[i], tmp / f"frames{i}", size)
                 chosen = hit
                 break
             except Exception as e:
