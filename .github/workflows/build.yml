@@ -1,11 +1,11 @@
 name: Build video
 on:
   schedule:
-    # started about 90 minutes before the publishing time (IST 8:00, 13:00, 18:00, 20:30)
-    - cron: "7 1 * * *"
+    # started about 90 minutes before the publishing time (IST 9:30, 13:00, 19:00, 21:00)
+    - cron: "37 2 * * *"
     - cron: "7 6 * * *"
-    - cron: "7 11 * * *"
-    - cron: "37 13 * * *"
+    - cron: "7 12 * * *"
+    - cron: "7 14 * * *"
   workflow_dispatch:
     inputs:
       idea: {description: "base:goal, e.g. bed:plane (empty = next in line)", default: ""}
