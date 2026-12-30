@@ -101,16 +101,7 @@ def effects(scenes, lengths, add, rng):
 
     def ambience(env, seconds):
         t = t_axis(seconds)
-        noise = rng.standard_normal(len(t))
-        out = np.zeros(len(t))
-        if env in ("city", "night", "market", "rooftop"):
-            out = smooth(noise, 120) * .12
-        elif env in ("beach", "underwater"):
-            out = smooth(noise, 30 if env == "beach" else 200) * (.55 + .45 * np.sin(2 * np.pi * .4 * t)) * .1
-        elif env in ("snow", "desert", "space"):
-            out = smooth(noise, 60) * (.6 + .4 * np.sin(2 * np.pi * .25 * t)) * .07
-        elif env in ("stadium", "stage", "arena", "podium"):
-            out = smooth(noise, 14) * (.7 + .3 * np.sin(2 * np.pi * 1.3 * t)) * .06
+        out = np.zeros(len(t))  # no steady noise: under a voice it is heard as hissing
         if env in ("park", "beach"):  # birds
             for at in np.arange(.3, seconds - .3, .9):
                 chirp = tone(2600, 3900, .11) * .05
@@ -132,10 +123,6 @@ def effects(scenes, lengths, add, rng):
     for i, (scene, length) in enumerate(zip(scenes, lengths)):
         real = str(scene.get("clip") or "") if scene.get("clip_dir") else ""
         add(start, ambience(str(scene.get("env")), length) * (.3 if real else 1))
-        if any(w in real for w in ("crowd", "stadium", "cheer", "cricket", "match", "fans")):  # a swelling crowd roar
-            c = t_axis(length)
-            roar = smooth(rng.standard_normal(len(c)), 7) * (.55 + .45 * np.sin(2 * np.pi * 2.1 * c) ** 2)
-            add(start, roar * np.minimum(1, np.minimum(c / .5, (length - c) / .3)) * .13)
         if "bat" in real or "batsman" in real:  # bat meets ball
             k = t_axis(.09)
             add(start + .45, (np.sin(2 * np.pi * 1100 * k) + rng.standard_normal(len(k))) * np.exp(-k * 70) * .4)
@@ -152,8 +139,6 @@ def effects(scenes, lengths, add, rng):
             for k, f in enumerate((1568, 2093, 2637)):
                 add(start + .5 + k * .06, tone(f, f, .18) * .05)
         if i == len(lengths) - 1:
-            rise = t_axis(min(1.0, start))
-            add(start - len(rise) / SR, smooth(rng.standard_normal(len(rise)), 4) * (rise / max(len(rise) / SR, .1)) ** 3 * .12)
             for k in range(4):
                 add(start + .3 + k * .45, impact * .35)
         start += length
@@ -218,7 +203,7 @@ def soundtrack(voice, lengths, out, scenes, fmt="story"):
     mix += music * (1 - .55 * np.clip(loud, 0, 1))
 
     w = t_axis(.4)
-    whoosh = np.convolve(rng.standard_normal(len(w)), np.ones(12) / 12, "same") * np.sin(np.pi * w / .4) ** 2 * .3
+    whoosh = np.convolve(rng.standard_normal(len(w)), np.ones(12) / 12, "same") * np.sin(np.pi * w / .4) ** 2 * .12
     pt = t_axis(.12)
     pop = np.sin(2 * np.pi * (300 + 4000 * pt) * pt) * np.exp(-pt * 30) * .3
     b = t_axis(1.0)
@@ -239,8 +224,6 @@ def soundtrack(voice, lengths, out, scenes, fmt="story"):
         if scene.get("countdown"):
             for k in range(3):
                 add(start + length * (.4 + .2 * k), tick)
-            rise = t_axis(length)
-            add(start, rng.standard_normal(len(rise)) * (rise / length) ** 3 * .04)
         if scene.get("reveal"):
             add(start, boom * .6)
             add(start + .05, ding)
@@ -260,11 +243,6 @@ def soundtrack(voice, lengths, out, scenes, fmt="story"):
             add(start + .2, boom * .8)
             add(start + .22, ding)
         start += length
-    for _ in range(260):  # applause at the end
-        start = total - 1.6 + rng.random() * 1.5
-        clap = rng.standard_normal(int(.012 * SR)) * np.exp(-t_axis(.012) * 350)
-        add(start, clap * .09)
-
     effects(scenes, lengths, add, rng)
     mix = np.clip(mix[:n], -1, 1)
     with wave.open(str(out), "wb") as f:
