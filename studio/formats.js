@@ -51,7 +51,7 @@ function countdownBoard(n,t,s){const top=Math.max(...SHOTS.map(x=>x.rank||0));
   for(let r=1;r<=top;r++){const i=SHOTS.findIndex(x=>x.rank===r),seen=i>=0&&i<=n,y=150+(r-1)*104;
     ui.fillStyle=s.rank===r?'#ffb627':seen?'rgba(255,255,255,.9)':'rgba(0,0,0,.45)';ui.beginPath();ui.roundRect(34,y-44,seen?360:110,88,24);ui.fill();
     ui.fillStyle=seen?LOOK.ink:'#fff';ui.textAlign='left';ui.textBaseline='middle';ui.font='900 52px sans-serif';ui.fillText('#'+r,58,y+2);
-    if(seen){ui.font='800 38px sans-serif';ui.fillText(SHOTS[i].name||SHOTS[i].label,150,y+2,225)}}
+    if(seen){ui.font='800 38px sans-serif';ui.fillText((SHOTS[i].name||SHOTS[i].label).replace(/^#\d+\s*/,''),150,y+2,225)}}
   const first=s.rank&&(n===0||SHOTS[n-1].rank!==s.rank);
   if(first&&t<1.1){const k=clamp(t/.25),z=3-2*ease(k);ui.save();ui.globalAlpha=t>.85?1-(t-.85)*4:1;ui.translate(540,800);ui.scale(z,z);ui.textAlign='center';ui.textBaseline='middle';ui.font='900 420px sans-serif';
     ui.lineJoin='round';ui.lineWidth=34;ui.strokeStyle=LOOK.ink;ui.strokeText('#'+s.rank,0,0);ui.fillStyle='#ffb627';ui.fillText('#'+s.rank,0,0);ui.restore();burst(t+.25,540,800)}}

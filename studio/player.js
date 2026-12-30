@@ -6,7 +6,7 @@ function footage(s,n,t,time){ // real clip full screen with a slow push-in, hone
   const v=ui.createLinearGradient(0,1100,0,1920);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.55)');ui.fillStyle=v;ui.fillRect(0,1100,1080,820);
   if(t<.14){ui.fillStyle=`rgba(255,255,255,${.6*(1-t/.14)})`;ui.fillRect(0,0,1080,1920)}
   ui.font='700 30px sans-serif';ui.textAlign='right';ui.textBaseline='middle';ui.fillStyle='rgba(255,255,255,.75)';ui.fillText('STOCK FOOTAGE',1045,1885);
-  if(n===0&&SPEC.headline)headline(SPEC.headline,t);
+  if(n===0&&SPEC.headline){ui.save();if(FORMAT!=='story')ui.translate(0,270);headline(SPEC.headline,t);ui.restore()}
   if(FORMAT==='story'&&n>0){if(s.label)burst(t,540,330);tags(s,t)}
   hud(n,t,s,time);caption(s,t);ui.fillStyle=LOOK.hi;ui.fillRect(0,0,1080*time/TOTAL,12)}
 const VARIANT=SPEC.variant, SHOTS=SPEC.shots, TOTAL=SHOTS.reduce((a,s)=>a+s.d,0);

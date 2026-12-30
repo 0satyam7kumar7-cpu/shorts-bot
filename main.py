@@ -424,6 +424,7 @@ def make_one(done, channels, subject, preview, number, forced=""):
         for name, say, caption in mine:  # the video ends in the owner's own voice
             if (Path("voice") / f"{name}.wav").exists():
                 s["scenes"].append(dict(s["scenes"][-1], say=say, caption=caption, voice=name, label="", mechanism="",
+                                        clip=next((x["clip"] for x in reversed(s["scenes"]) if x.get("clip")), ""),
                                         who="host", who_says="boy", clue=False, countdown=False, reveal=False, point=""))
     for lang, token in channels:
         try:
