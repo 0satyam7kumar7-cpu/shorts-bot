@@ -130,7 +130,15 @@ def effects(scenes, lengths, add, rng):
     add(.02, impact)  # opening hit
     start = 0.0
     for i, (scene, length) in enumerate(zip(scenes, lengths)):
-        add(start, ambience(str(scene.get("env")), length))
+        real = str(scene.get("clip") or "") if scene.get("clip_dir") else ""
+        add(start, ambience(str(scene.get("env")), length) * (.3 if real else 1))
+        if any(w in real for w in ("crowd", "stadium", "cheer", "cricket", "match", "fans")):  # a swelling crowd roar
+            c = t_axis(length)
+            roar = smooth(rng.standard_normal(len(c)), 7) * (.55 + .45 * np.sin(2 * np.pi * 2.1 * c) ** 2)
+            add(start, roar * np.minimum(1, np.minimum(c / .5, (length - c) / .3)) * .13)
+        if "bat" in real or "batsman" in real:  # bat meets ball
+            k = t_axis(.09)
+            add(start + .45, (np.sin(2 * np.pi * 1100 * k) + rng.standard_normal(len(k))) * np.exp(-k * 70) * .4)
         kind = str(scene.get("action"))
         if kind == "crash":
             add(start + .5, impact * .9)

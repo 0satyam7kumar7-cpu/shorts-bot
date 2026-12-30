@@ -5,6 +5,7 @@ from pathlib import Path
 import requests
 import numpy as np
 
+import broll
 import media
 import trends
 from studio import render as studio
@@ -164,6 +165,9 @@ def write(lang, topic, source, fmt="story"):
         '"label2": str, "mechanism": str}]}\n'
         + FORMAT_RULES[fmt]
         + ("A scene may also carry: clue, countdown, reveal (bool), rank (int), point, side ('a', 'b' or ''). " if fmt != "story" else "")
+        + ("Add clip: an English stock-footage search of 2-3 plain words (like 'cricket stadium crowd') on 4-6 lines where "
+           "real footage would grab attention, always on line 1. Never a person's name, brand, team or match; never "
+           "something that gives away a guessing answer before the reveal. " if os.getenv("BROLL") == "true" else "")
         + ("Use actions crash, roll, assemble, launch, slam and heartbeat where they suit the object. ")
         + (HOT_STYLE if HOT and fmt == "story" else "")
         + (f"REQUIRED: set mechanism to '{needed(topic)}' on 3 neighbouring lines (from line 3) that explain how it "
@@ -305,6 +309,9 @@ def render(script, audio, out, tmp, variant):
     joined, mixed = tmp / "voice.wav", tmp / "mix.wav"
     subprocess.run(["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex",
                     f"concat=n={len(audio)}:v=0:a=1", str(joined)], check=True)
+    names = broll.attach(scenes, lengths, tmp)  # real stock clips for the shots that ask for one
+    if names:
+        script["description"] += "\nStock footage from Pixabay: " + ", ".join(names)
     media.soundtrack(joined, lengths, mixed, scenes, script.get("format") or "story")
     shots, rank = [], 0
     for i, (sc, clip, length) in enumerate(zip(scenes, audio, lengths)):
@@ -330,6 +337,7 @@ def render(script, audio, out, tmp, variant):
         rank = int(sc["rank"]) if str(sc.get("rank")) in ("1", "2", "3") else rank
         shot["rank"], shot["name"] = rank, shot["label"] if rank != first else ""
         shot["d"], shot["levels"] = length, mouth(clip)
+        shot["clip_dir"] = sc.get("clip_dir", "")
         shots.append(shot)
     pair = [x for x in script.get("pair") or [] if x in PROPS]
     studio.render({"format": script.get("format") or "story", "variant": variant, "answer": str(script.get("answer") or "")[:18],

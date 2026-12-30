@@ -26,8 +26,21 @@ def render(spec, audio, out, stills=None):
         if errors:
             raise RuntimeError(errors)
 
+        def clip_frame(t):  # the picture from a real clip for this moment, if the shot has one
+            for shot in spec["shots"]:
+                if t < shot["d"] or shot is spec["shots"][-1]:
+                    pictures = sorted(Path(shot["clip_dir"]).glob("*.jpg")) if shot.get("clip_dir") else []
+                    if not pictures:
+                        return ""
+                    data = pictures[min(int(t * FPS), len(pictures) - 1)].read_bytes()
+                    return "data:image/jpeg;base64," + base64.b64encode(data).decode()
+                t -= shot["d"]
+            return ""
+
         def grab(t):
-            url = page.evaluate("t => { frameAt(t); return out.toDataURL('image/jpeg', .92) }", t)
+            url = page.evaluate("async ([t, src]) => { CLIP = null; if (src) { const i = new Image(); i.src = src; "
+                                "await i.decode(); CLIP = i } frameAt(t); return out.toDataURL('image/jpeg', .92) }",
+                                [t, clip_frame(t)])
             return base64.b64decode(url.split(",")[1])
 
         if stills:

@@ -1,5 +1,14 @@
 // Plays a plan: SPEC={variant, headline, shots:[{d,caption,env,camera,who,move,prop,prop2,action,label,label2,levels}]}
 const THEMES=[['#6fa8d6','#dcebd3','#d9b98a'],['#8b7fd6','#e8e0f5','#c7b4e8'],['#4fb89a','#fbeed3','#e8c590'],['#e08b6d','#dff0f5','#a9cfe0']];
+let CLIP=null; // a frame of real footage for the current moment
+function footage(s,n,t,time){ // real clip full screen with a slow push-in, honestly marked as stock
+  const z=1.04+.08*(t/s.d);ui.drawImage(CLIP,540-540*z,960-960*z,1080*z,1920*z);
+  const v=ui.createLinearGradient(0,1100,0,1920);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.55)');ui.fillStyle=v;ui.fillRect(0,1100,1080,820);
+  if(t<.14){ui.fillStyle=`rgba(255,255,255,${.6*(1-t/.14)})`;ui.fillRect(0,0,1080,1920)}
+  ui.font='700 30px sans-serif';ui.textAlign='right';ui.textBaseline='middle';ui.fillStyle='rgba(255,255,255,.75)';ui.fillText('STOCK FOOTAGE',1045,1885);
+  if(n===0&&SPEC.headline)headline(SPEC.headline,t);
+  if(FORMAT==='story'&&n>0){if(s.label)burst(t,540,330);tags(s,t)}
+  hud(n,t,s,time);caption(s,t);ui.fillStyle=LOOK.hi;ui.fillRect(0,0,1080*time/TOTAL,12)}
 const VARIANT=SPEC.variant, SHOTS=SPEC.shots, TOTAL=SHOTS.reduce((a,s)=>a+s.d,0);
 // each camera: [from, to, lookFrom, lookTo]
 const CAMS={
@@ -102,6 +111,7 @@ function frameAt(time){
   if(MECHS[s.mechanism]){ // a diagram replaces the 3D scene; it keeps running across neighbouring shots
     let since=t;for(let i=n-1;i>=0&&SHOTS[i].mechanism===s.mechanism;i--)since+=SHOTS[i].d;
     mechanism(s.mechanism,since);if(n>0)tags(s,t);caption(s,t);ui.fillStyle=LOOK.hi;ui.fillRect(0,0,1080*time/TOTAL,12);return}
+  if(CLIP){footage(s,n,t,time);return}
   items=[];scene(s,t,n);
   const whip=n>0?Math.max(0,1-t/.25):0,look=mix(c[2],c[3],k),cam=mix(look,mix(c[0],c[1],k),1.36);cam[0]+=whip*whip*8;
   const hit=s.action==='drop'&&t>.55?Math.exp(-(t-.55)*9):0;cam[0]+=Math.sin(t*75)*hit*.35;cam[1]+=Math.cos(t*63)*hit*.3;
