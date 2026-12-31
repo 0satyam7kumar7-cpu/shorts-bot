@@ -47,7 +47,7 @@ def build(script, tmp):
              for x, clip, length in zip(scenes, audio, lengths)]
     OUT.mkdir(exist_ok=True)
     studio.render({"wide": True, "shots": shots}, mixed, OUT / "long.mp4")
-    thumb = dict(shots[0], thumb=True, d=3, clip_dir="", env="space", camera="push", prop="rocket", label="", chapter="")
+    thumb = dict(shots[0], thumb=True, lines=script.get("thumb"), d=3, clip_dir="", env="space", camera="push", prop="rocket", label="", chapter="")
     studio.render({"wide": True, "shots": [thumb]}, None, OUT / "thumb", stills=[1.5])
     chapters = "\n".join(f"{stamp(sum(lengths[:at]))} {title}" for at, title in marks)
     description = script["description"] + "\n\n" + chapters + "\n\n" + script["sources"]

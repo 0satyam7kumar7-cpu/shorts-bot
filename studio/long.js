@@ -25,5 +25,5 @@ function frameAt(time){
   if(s.chapter_start&&t<2.6){const k=pop(t*2.2),out=t>2.2?1-(t-2.2)/.4:1;ui.save();ui.globalAlpha=out;ui.translate(960,330);ui.scale(k,k);panel(-640,-120,1280,240,'rgba(62,28,140,.93)',40);text(s.number?'CHAPTER '+s.number:'',0,-60,44,'#ffd23f',1100);text(s.chapter,0,28,104,'#fff',1180);ui.restore()}
   else if(s.chapter){ui.font='900 38px sans-serif';const w=ui.measureText(s.chapter).width+56;panel(32,32,w,68,'rgba(62,28,140,.9)',20);ui.textAlign='left';ui.textBaseline='middle';ui.fillStyle='#fff';ui.fillText(s.chapter,60,68)}
   if(s.label&&!(s.chapter_start&&t<2.6)){const k=pop((t-.4)*3);if(k>0){ui.save();ui.translate(1480,200);ui.rotate(-.04);ui.scale(k,k);ui.font='900 84px sans-serif';const w=Math.min(800,ui.measureText(s.label).width+90);panel(-w/2,-76,w,152,'#e4572e',30);text(s.label,0,5,84,'#fff',w-60);ui.restore()}}
-  if(s.thumb){ui.fillStyle='rgba(10,5,30,.35)';ui.fillRect(0,0,1920,1080);text('2027',960,330,430,'#ffd23f',1700);text("WHAT'S COMING?",960,720,190,'#fff',1800);return}
+  if(s.thumb){ui.fillStyle='rgba(10,5,30,.35)';ui.fillRect(0,0,1920,1080);const l=s.lines||['2027','BIG YEAR!'];text(l[0],960,360,460,'#ffd23f',1700);panel(90,620,1740,220,'#e4572e',40);text(l[1],960,732,150,'#fff',1660);return}
   subtitle(s,t);ui.fillStyle='#ffd23f';ui.fillRect(0,0,1920*time/TOTAL,9)}
