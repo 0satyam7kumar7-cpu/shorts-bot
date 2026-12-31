@@ -1,5 +1,6 @@
 // Player for the long 16:9 videos: real footage full screen, or two presenters on a 3D set, with chapter cards.
 let CLIP=null;
+const THEMES=[['#6fa8d6','#dcebd3','#d9b98a'],['#8b7fd6','#e8e0f5','#c7b4e8'],['#4fb89a','#fbeed3','#e8c590'],['#e08b6d','#dff0f5','#a9cfe0']];
 const SHOTS=SPEC.shots, TOTAL=SHOTS.reduce((a,s)=>a+s.d,0), VARIANT=0;
 const CAMS={wide:[[-2,3.4,13],[2,3,11.5]],push:[[1,3.6,13],[0,2.8,9.8]],orbit:[[7,4,9.5],[-6,4.2,10]],track:[[-4,3,11.5],[4,3,11.5]],drone:[[5,16,22],[.5,4,12]]};
 function rows(text,max){const out=[''];for(const w of text.split(/\s+/)){const c=out[out.length-1],n=c?c+' '+w:w;if(c&&ui.measureText(n).width>max)out.push(w);else out[out.length-1]=n}return out}
