@@ -1,0 +1,23 @@
+name: Realism test
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 ffmpeg >/dev/null
+      - run: pip install -q bpy
+      - run: python realism/render.py
+      - name: Publish the pictures for review
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          cp out/real*.jpg /tmp/
+          git fetch -q origin preview && git checkout -q -f preview
+          mkdir -p sheets && cp /tmp/real*.jpg sheets/
+          git add -f sheets/real*.jpg && git commit -qm "Realism test" && git push -q origin preview
