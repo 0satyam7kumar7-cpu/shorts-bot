@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_run: {description: "Upload the video saved by this earlier run, without rebuilding", default: ""}
+      not_before: {description: "wait until this UTC time before building, e.g. 2027-01-01T08:00:00Z", default: ""}
       preview: {description: "true = build only, do not upload", default: "false"}
 concurrency:
   group: long
@@ -12,8 +13,13 @@ permissions:
 jobs:
   make:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 340
     steps:
+      - if: inputs.not_before != ''
+        env:
+          AT: ${{ inputs.not_before }}
+        run: |
+          wait=$(( $(date -u -d "$AT" +%s) - $(date -u +%s) )); echo "waiting $wait s"; [ $wait -le 0 ] || sleep $wait
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
