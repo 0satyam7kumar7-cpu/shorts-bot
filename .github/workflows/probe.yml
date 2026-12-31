@@ -1,0 +1,31 @@
+name: Music probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.parse, re
+          UA={"User-Agent":"shorts-bot/1.0"}
+          get=lambda u: urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=60).read()
+          out=[]
+          try:
+              pieces=json.loads(get("https://incompetech.com/music/royalty-free/pieces.json"))
+              print("incompetech pieces",len(pieces), list(pieces[0]))
+              for p in pieces:
+                  blob=" ".join(str(p.get(k,"")) for k in ("title","instruments","feel","genre","description")).lower()
+                  if re.search(r"sitar|tabla|india|bansuri|dhol|tanpura|shehnai",blob):
+                      out.append({k:p.get(k) for k in ("title","filename","feel","instruments","bpm","length")})
+          except Exception as e: print("incompetech",e)
+          for x in out: print(json.dumps(x))
+          try:
+              page=get("https://opengameart.org/node/140699").decode()
+              print("OGA",re.findall(r'https?://[^"\']+\.(?:mp3|ogg|wav|zip)',page)[:8], re.findall(r'license-name[^>]*>([^<]+)',page))
+          except Exception as e: print("oga",e)
+          PY
