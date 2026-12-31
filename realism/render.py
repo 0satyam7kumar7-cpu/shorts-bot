@@ -182,12 +182,28 @@ scene.render.resolution_x, scene.render.resolution_y = 1080, 1920
 scene.render.image_settings.file_format = "JPEG"; scene.render.image_settings.quality = 92
 scene.view_settings.view_transform = "AgX"
 
-for n, (angle, dist, height) in enumerate(((.25, 11.5, 2.6), (1.05, 10.5, 1.5), (-.7, 11, 4.2))):
-    target = Vector((0, 0, 1.55))
-    camera.location = (math.sin(angle) * dist, -math.cos(angle) * dist, height)
-    camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
-    cam.dof.focus_distance = (target - camera.location).length
-    scene.render.filepath = str((OUT / f"real{n}.jpg").resolve())
+# speed test: the same view rendered the cheaper ways a video would need
+import sys
+mode = sys.argv[-1]
+target = Vector((0, 0, 1.55))
+camera.location = (math.sin(.25) * 11.5, -math.cos(.25) * 11.5, 2.6)
+camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
+cam.dof.focus_distance = (target - camera.location).length
+scene.render.resolution_x, scene.render.resolution_y = 720, 1280
+if mode == "eevee":
+    for name in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
+        try:
+            scene.render.engine = name
+            break
+        except TypeError:
+            pass
+    scene.eevee.taa_render_samples = 16
+else:
+    scene.cycles.samples = 12
+    scene.render.use_persistent_data = True
+for n in range(3):
+    camera.location.x += .05
+    scene.render.filepath = str((OUT / f"{mode}{n}.jpg").resolve())
     started = time.time()
     bpy.ops.render.render(write_still=True)
-    print(f"still {n}: {time.time() - started:.0f} s", flush=True)
+    print(f"{mode} frame {n}: {time.time() - started:.1f} s", flush=True)
