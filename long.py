@@ -1,5 +1,5 @@
 """One long 16:9 video from a fact-checked script (long.json): voices, footage, 3D presenters, chapters, thumbnail."""
-import asyncio, json, os, subprocess, tempfile
+import json, os, subprocess, tempfile, time
 from pathlib import Path
 
 import broll
@@ -10,11 +10,27 @@ from studio import render as studio
 OUT = Path("out")
 
 
+def acted(lines, tmp, depth=0):
+    """Acted AI voices; a chapter that will not split cleanly is tried again in two halves.
+    No robot backup voice here: better to stop than to publish a chapter that sounds different."""
+    audio = media.dramatic_voice(lines, tmp, "hi")
+    if audio:
+        return audio
+    if depth < 2 and len(lines) > 2:
+        time.sleep(30)
+        out = []
+        for n, half in enumerate((lines[:len(lines) // 2], lines[len(lines) // 2:])):
+            (tmp / f"h{n}").mkdir()
+            out += acted(half, tmp / f"h{n}", depth + 1)
+        return out
+    raise RuntimeError("the acted voice is not available right now")
+
+
 def voices(chapter, tmp):
     """AI voices for one chapter; the owner's recordings replace their lines when the files exist."""
     lines = [dict(x, who="bolt" if x["who"] == "girl" else "host") for x in chapter]
     tmp.mkdir()
-    audio = media.dramatic_voice(lines, tmp, "hi") or asyncio.run(bot.speak(lines, tmp, "hi"))
+    audio = acted(lines, tmp)
     for i, x in enumerate(chapter):
         mine = Path("voice") / f"{x.get('voice')}.wav"
         if x.get("voice") and mine.exists():
