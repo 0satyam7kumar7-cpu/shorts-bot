@@ -84,6 +84,9 @@ def upload(meta):
 
 
 if __name__ == "__main__":
+    if os.getenv("PUBLISH"):  # upload a video that an earlier run already built
+        upload(json.loads((OUT / "long.json").read_text()))
+        raise SystemExit
     with tempfile.TemporaryDirectory() as t:
         made = build(json.loads(Path("long.json").read_text()), Path(t))
     if os.getenv("PREVIEW") != "true":
