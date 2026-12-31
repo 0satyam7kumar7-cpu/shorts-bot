@@ -79,14 +79,16 @@ def plan(base, goal):
 
 def write(p):
     """Ask the AI for the spoken lines of a storyboard."""
-    board = [{"n": i, "speaker": "Riya (curious friend)" if s["who"] == "girl" else "Arjun (builder)", "tone": s["mood"],
+    for s in p["shots"]:  # one narrator explains the engineering; the friend only reacts at the start and at problems
+        s["who"] = "girl" if s["role"] in ("hook", "fail") else "boy"
+    board = [{"n": i, "speaker": "Riya (short reaction)" if s["who"] == "girl" else "Arjun (explains)", "tone": s["mood"],
               "what_happens": s["brief"]} for i, s in enumerate(p["shots"])]
-    prompt = f"""You write a lively Hindi YouTube Short: a cartoon where Arjun turns a {BASES[p['base']]} into a {p['into']}, step by step, while his friend Riya teases and reacts.
+    prompt = f"""You write a lively Hindi YouTube Short: a cartoon where Arjun turns a {BASES[p['base']]} into a {p['into']}, step by step. It is about solving engineering problems, not chit-chat.
 Storyboard: {json.dumps(board, ensure_ascii=False)}
 Return JSON: {{"title": "catchy Hinglish title in Latin letters, under 70 characters, ending with #Shorts",
 "lines": [{{"say": "...", "caption": "..."}} exactly {len(board)} items, one per storyboard shot, in order]}}
 Rules:
-- "say": spoken Hindi in Devanagari, natural and punchy like two friends talking, 6 to 16 words. Exclamations and suspense are welcome.
+- "say": spoken Hindi in Devanagari, natural and punchy. Riya's lines are reactions of at most 6 words. Arjun's lines (8 to 18 words) state what is wrong, why it happens, what he fits and how that solves it. No teasing or small talk in his lines.
 - "caption": the same line in simple English, no Devanagari, under 90 characters.
 - Every science statement must be true and match the given science. Add no numbers, names or records of your own.
 - It is an imaginary cartoon: never tell viewers to try or build it. No danger jokes, religion, politics or brands."""
