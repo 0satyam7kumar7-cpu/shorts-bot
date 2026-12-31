@@ -22,11 +22,21 @@ def dramatic_voice(scenes, tmp, lang):
         config = {"multiSpeakerVoiceConfig": {"speakerVoiceConfigs": speakers}}
     for model in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
         try:
-            r = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=300,
-                json={"contents": [{"role": "user", "parts": parts}],
-                      "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": config}})
+            for attempt in range(4):
+                r = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]}, timeout=300,
+                    json={"contents": [{"role": "user", "parts": parts}],
+                          "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": config}})
+                if r.status_code != 429:
+                    break
+                # say which limit it is; wait it out if it is only the per-minute one
+                quota = re.findall(r'"quotaId": "([^"]+)"', r.text)
+                delay = re.search(r'"retryDelay": "(\d+)', r.text)
+                print(model, "limit:", quota, "retry after", delay and delay.group(1), flush=True)
+                if any("PerDay" in q for q in quota) or attempt == 3:
+                    break
+                time.sleep(min(int(delay.group(1)) if delay else 60, 90) + 5)
             if not r.ok:
                 raise RuntimeError(f"{r.status_code} {r.text[:200]}")
             full = tmp / "full.wav"
