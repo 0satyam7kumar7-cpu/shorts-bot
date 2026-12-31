@@ -9,11 +9,14 @@ on:
   workflow_dispatch:
     inputs:
       idea: {description: "base:goal, e.g. bed:plane (empty = next in line)", default: ""}
+      publish_run: {description: "Upload the video saved by this earlier run, without rebuilding", default: ""}
+      publish_idea: {description: "its idea, e.g. bed:plane", default: ""}
       preview: {description: "true = build only, do not upload", default: "false"}
 concurrency:
   group: build
 permissions:
   contents: write
+  actions: read
 jobs:
   make:
     runs-on: ubuntu-latest
@@ -26,6 +29,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-liberation
       - run: pip install numpy requests edge-tts piper-tts playwright google-api-python-client google-auth
       - run: python -m playwright install --with-deps chromium
+      - if: inputs.publish_run != ''
+        uses: actions/download-artifact@v4
+        with: {name: build-video, path: out, run-id: "${{ inputs.publish_run }}", github-token: "${{ github.token }}"}
       - run: python build.py
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -35,6 +41,7 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           PREVIEW: ${{ inputs.preview }}
           IDEA: ${{ inputs.idea }}
+          PUBLISH: ${{ inputs.publish_run != '' && inputs.publish_idea || '' }}
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: build-video, path: out, retention-days: 7, if-no-files-found: ignore}

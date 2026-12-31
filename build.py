@@ -138,6 +138,12 @@ def build(p, title, lines, tmp):
 
 def main():
     done = json.loads(DONE.read_text()) if DONE.exists() else []
+    if os.getenv("PUBLISH"):  # upload a video that an earlier run already built
+        bot.PRIVACY = "private"
+        bot.upload(OUT / "build.mp4", dict(json.loads((OUT / "build.json").read_text()), for_kids=False),
+                   os.environ["YT_REFRESH_TOKEN"])
+        DONE.write_text(json.dumps(done + [os.environ["PUBLISH"]], indent=1))
+        return
     forced = os.getenv("IDEA")  # e.g. "bed:plane"
     left = [(b, g) for b, g in ideas() if f"{b}:{g}" not in done]
     if not forced and not left:
