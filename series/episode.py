@@ -47,10 +47,10 @@ PARTS = {1: [
       {"bittu": A((-5.25, -.05), left="hold", right="hold", turn=.6, brow=.2),
        "gudiya": A((-2.5, -.15), (-4.25, -.15), left=("rest", "hip"), right=("rest", "show"), turn=-.65, move=(0, .42), brow=.6)},
       secs=3.8, sfx=[("steps", 0)]),
-    S("shock", "yard", "day", ((-5.05, -1.75, 1.4), (-5.25, 0, 1.33), (-5.2, -1.35, 1.42), (-5.25, 0, 1.38), 55), "tense",
+    S("shock", "yard", "day", ((-5.0, -2.5, 1.45), (-5.25, 0, 1.47), (-5.2, -2.0, 1.47), (-5.25, 0, 1.5), 55), "tense",
       [("bittu", "क्या?! पूरा पुल?!", "WHAT?! The WHOLE bridge?!")],
       {"bittu": A((-5.25, -.05), left="up", right="up", turn=0, brow=1.4, jump=1)}, secs=2.2, sfx=[("boom", 0)]),
-    S("dash", "village", "day", ((3.6, -4.6, 1.25), (2.2, 0, .9), (-1.4, -4.6, 1.25), (-2.8, 0, .9), 38), "action",
+    S("dash", "village", "day", ((-3.4, -5.0, 1.3), (-3.6, 0, .9), (2.2, -5.0, 1.3), (1.9, 0, .9), 36), "action",
       actors={"bittu": A((-2.4, -.25), (3.8, -.25), run=True, brow=.8),
               "gudiya": A((-3.5, .3), (2.6, .3), run=True), "chintu": A((-4.6, -.55), (1.5, -.55), run=True),
               "goat": A((-5.8, .05), (.4, .05), run=True)},
@@ -65,7 +65,7 @@ PARTS = {1: [
       {"bittu": A((27.55, .35), left="rest", right=("think", "point"), turn=.95, brow=1),
        "gudiya": A((26.9, -.15), left="hip", right="rest", turn=1.1, brow=.3),
        "chintu": A((27.35, 1.15), turn=.9, brow=1)}, fx=("gone",), secs=4.0),
-    S("tracks", "bank", "day", ((28.6, -2.2, 1.5), (26.9, -.2, .75), (28.0, -1.7, 1.15), (26.8, -.35, .55), 45), "mystery",
+    S("tracks", "bank", "day", ((29.7, -3.4, 2.3), (26.9, -.1, .85), (29.2, -2.9, 1.9), (26.9, -.1, .8), 40), "mystery",
       [("gudiya", "और ज़मीन पर देखो। पहियों के निशान... कोई भारी चीज़ खींचकर ले गया है।",
         "Look at the ground. Wheel tracks... something heavy was dragged away.")],
       {"gudiya": A((26.75, .0), left="hip", right="point", turn=.75, nod=.22),
@@ -79,11 +79,15 @@ PARTS = {1: [
       [("seth", "वैसे... कल रात बिट्टू के आँगन से बहुत खटर-पटर सुनी थी मैंने।",
         "By the way... last night I heard a LOT of clanking from Bittu's yard.")],
       {"seth": A((26.35, -.1), left="hip", right="point", turn=.95, brow=-.6, tilt=.1)}, fx=("gone",), secs=4.0),
-    S("blame", "bank", "dusk", ((28.9, -1.9, 1.4), (27.5, .35, 1.3), (28.35, -1.2, 1.45), (27.55, .35, 1.4), 60), "tense",
+    S("blame", "bank", "day", ((29.4, -2.4, 1.45), (27.5, .35, 1.4), (28.8, -1.6, 1.5), (27.55, .35, 1.45), 60), "tense",
       [("bittu", "क्या?! आप कहना क्या चाहते हैं... कि पुल मैंने चुराया है?",
         "What?! Are you saying... that I stole the bridge?")],
       {"bittu": A((27.55, .35), left="rest", right="rest", turn=.75, brow=1.2)}, fx=("gone",), secs=4.6, sfx=[("boom", 3.4)]),
 ]}
+
+
+def bpy_meshes(world):
+    return [o for o in world.bpy.data.objects if o.type == "MESH"]
 
 
 class Episode(World):
@@ -97,6 +101,16 @@ class Episode(World):
         self.shadow = self.group(self.make_shadow)
         self.group(self.make_yard)
         self.steam = self.group(self.make_steam)
+        self.group(self.make_far_bank)
+        self.moon = [o for o in bpy_meshes(self) if abs(o.location.x - 31.6) < .01 and abs(o.location.y - 22) < .01]
+
+    def make_far_bank(self):  # something to look at behind people on the river bank
+        c = self.c
+        random.seed(9)
+        for x, y in ((23.5, -1.0), (22.0, 2.5), (23.8, 5.5), (21.0, 7.5), (25.0, 9.0), (20.0, -3.0), (22.5, 11.0)):
+            c.tree(x, y, random.choice(["#3f7d3a", "#4f8f3f"]))
+        c.house(20.5, 4.5, 2.6, 2.4, "#f6c453", "#7a4b12")
+        c.house(17.6, 8.0, 2.8, 2.9, "#4ec5c1", "#14504e")
 
     def make_tracks(self):
         c = self.c
@@ -121,7 +135,7 @@ class Episode(World):
         c.line([(-5.5, -.47, .95), (-5.34, -.47, 1.12), (-5.16, -.47, 1.0)], .025, iron)
         c.cone((-5.12, -.47, .82), (-5.12, -.47, .96), .06, .075, c.mat("#f4f2ee", .2))
         for x, r in ((-4.88, .1), (-4.72, .06)):
-            c.ring((x, -.5, .93), r, r, .018, c.mat("#e8b923", .3, metal=1))
+            c.ring((x, -.5, .93), r, r, .018, c.mat("#b98d2a", .45, metal=1))
         for x, y, h in ((-6.6, .7, .85), (-6.95, .2, .6)):
             c.cone((x, y, 0), (x, y, h), .27, .27, c.mat("#2c6fb7", .4, metal=.5))
         for x in (-6.2, -3.6):
@@ -137,7 +151,7 @@ class Episode(World):
     def make_steam(self):
         c = self.c
         for _ in range(14):
-            c.ball((-5.62, -.45, 1.15), .04, c.mat("#ffffff", .9, glow=.35))
+            c.ball((-5.62, -.45, 1.15), .022, c.mat("#ffffff", .9, glow=.35))
 
     def frame(self, shot, k, total, mouths, t, name):
         """Set and render drawn frame k of a shot. mouths maps a speaker to how open its mouth is now."""
@@ -165,6 +179,7 @@ class Episode(World):
             o.location = (-5.62 + math.sin(i * 2 + age * 5) * .07, -.45, 1.12 + age * .7)
             o.scale = (.4 + age * 1.6 * (1 - age) * 2,) * 3
         self.light(shot["light"])
+        self.show(self.moon, shot["light"] == "night")
         for who, a in shot["actors"].items():
             lo, hi = a["move"]
             g = min(max((f - lo) / (hi - lo), 0), 1)
@@ -186,7 +201,7 @@ class Episode(World):
             shake, jump = extra.pop("shake", 0), extra.pop("jump", 0)
             pick = lambda p: p[0] if isinstance(p, tuple) and len(p) == 2 and isinstance(p[0], str) and f < .5 else \
                 (p[1] if isinstance(p, tuple) and len(p) == 2 else p)
-            self.c.pose(rig, t, pick(a["left"]), pick(a["right"]), mouth=mouths.get(who, 0), seed=len(who) + x * .1, **extra)
+            self.c.pose(rig, t, pick(a["left"]), pick(a["right"]), mouth=max(mouths.get(who, 0), .55 if shake else 0), seed=len(who) + x * .1, **extra)
             if moving:
                 self.c.gait(rig, far * g, a["run"])
             if shake:
