@@ -277,9 +277,9 @@ def character(k, pos, turn=0.0):
     if style == "ponytail":  # side-swept fringe, locks framing the face, a high tail swinging to one side
         hair += [P(-.48, -.54, .68, .38, (1.3, .8, .65)), P(.12, -.68, .74, .36, (1.7, .7, .52)), P(.7, -.4, .48, .28, (.8, .9, 1.4))]
         for s in (-1, 1):
-            hair += [P(s * (.93 + i * .015), -.3 + i * .06, .12 - i * .33, .25 - i * .016, (.85, .9, 1.25)) for i in range(5)]
+            hair += [P(s * (.93 + i * .0075), -.3 + i * .03, .12 - i * .165, .24 - i * .008, (.85, .9, 1.25)) for i in range(9)]
         hair += [P(.6, .35, 1.0, .42)]
-        hair += [P(.86 + min(i, 3) * .17, .3, 1.04 - i * i * .055 - i * .1, .4 - i * .036) for i in range(7)]
+        hair += [P(.86 + min(i / 2, 3) * .17, .3, 1.04 - (i / 2) ** 2 * .055 - (i / 2) * .1, .4 - i * .018) for i in range(13)]
         ring((x + .74 * R, y + .22 * R, z + 1.04 * R), .22 * R, .22 * R, .06 * R, mat("#22d3ee", .4), head)
         for s in (-1, 1):
             ring((x + s * 1.05 * R, y - .3 * R, z - .45 * R), .13 * R, .15 * R, .028 * R, mat("#e8b923", .2, metal=1), head)

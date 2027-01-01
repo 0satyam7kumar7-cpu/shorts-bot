@@ -354,4 +354,4 @@ if __name__ == "__main__":
     if mode == "render":
         frames(int(sys.argv[2]), int(sys.argv[3]))
     else:
-        {"voice": voice, "stills": stills, "assemble": assemble}[mode]()
+        {"publish": lambda: upload([beat[5] for beat in BEATS]), "voice": voice, "stills": stills, "assemble": assemble}[mode]()

@@ -3,13 +3,15 @@ on:
   workflow_dispatch:
     inputs:
       mode: {description: "stills = test pictures only, preview = full video without upload, upload = full video, private", default: "stills"}
+      publish_run: {description: "Upload the video saved by this earlier run, without rendering again", default: ""}
 concurrency:
   group: premiere
 permissions:
   contents: write
+  actions: read
 jobs:
   stills:
-    if: inputs.mode == 'stills'
+    if: inputs.mode == 'stills' && inputs.publish_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -26,7 +28,7 @@ jobs:
           git checkout -q --orphan stills && git rm -rfq . && cp /tmp/s/*.jpg .
           git add -f *.jpg && git commit -qm "Premiere stills" && git push -qf origin stills
   voice:
-    if: inputs.mode != 'stills'
+    if: inputs.mode != 'stills' && inputs.publish_run == ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,3 +90,18 @@ jobs:
           git config user.name bot && git config user.email bot@users.noreply.github.com
           git checkout -q --orphan preview && git rm -rqf --cached . && git add -f sheets && git commit -qm "preview sheets"
           git push -qf origin preview
+  publish:
+    if: inputs.publish_run != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q google-api-python-client google-auth
+      - uses: actions/download-artifact@v4
+        with: {name: premiere-video, path: out, run-id: "${{ inputs.publish_run }}", github-token: "${{ github.token }}"}
+      - run: python series/premiere.py publish
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
