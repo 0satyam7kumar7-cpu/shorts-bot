@@ -19,7 +19,7 @@ def dramatic_voice(scenes, tmp, lang, cast=None):
              for s in scenes]
     speakers = [{"speaker": k, "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": v}}} for k, v in voices.items()]
     if len({s.get("who", "host") for s in scenes}) == 1:  # one narrator
-        config = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices["host"]}}}
+        config = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voices[scenes[0].get("who", "host")]}}}
         for part in parts:
             part["speech_metadata"].pop("speaker")
     else:
