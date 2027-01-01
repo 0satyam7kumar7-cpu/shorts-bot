@@ -1,0 +1,89 @@
+name: Series episode part
+on:
+  workflow_dispatch:
+    inputs:
+      part: {description: "Which part of the episode", default: "1"}
+      mode: {description: "stills = test pictures, video = the full part", default: "stills"}
+      frames_run: {description: "Join the part from frames drawn by this earlier run", default: ""}
+concurrency:
+  group: episode
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stills:
+    if: inputs.mode == 'stills'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 >/dev/null
+      - run: pip install -q bpy
+      - run: python series/episode.py stills ${{ inputs.part }}
+      - name: Publish the pictures for review
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          mkdir /tmp/s && cp out/*.jpg /tmp/s/
+          git checkout -q --orphan stills && git rm -rfq . && cp /tmp/s/*.jpg .
+          git add -f *.jpg && git commit -qm "Episode stills" && git push -qf origin stills
+  voice:
+    if: inputs.mode == 'video' && inputs.frames_run == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: pip install -q requests numpy
+      - run: python series/episode.py voice ${{ inputs.part }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with: {name: episode-voice, path: out/voice, retention-days: 30}
+  render:
+    needs: voice
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 >/dev/null
+      - run: pip install -q bpy
+      - uses: actions/download-artifact@v4
+        with: {name: episode-voice, path: out/voice}
+      - run: python series/episode.py render ${{ inputs.part }} ${{ matrix.job }} 20
+      - uses: actions/upload-artifact@v4
+        with: {name: "episode-frames-${{ matrix.job }}", path: out/frames, retention-days: 5}
+  assemble:
+    needs: render
+    if: always() && inputs.mode == 'video' && (needs.render.result == 'success' || inputs.frames_run != '')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu >/dev/null
+      - uses: actions/download-artifact@v4
+        with: {name: episode-voice, path: out/voice, run-id: "${{ inputs.frames_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "episode-frames-*", path: out/frames, merge-multiple: true, run-id: "${{ inputs.frames_run || github.run_id }}", github-token: "${{ github.token }}"}
+      - run: python series/episode.py assemble ${{ inputs.part }}
+      - uses: actions/upload-artifact@v4
+        with: {name: "episode-part-${{ inputs.part }}", path: "out/part${{ inputs.part }}.mp4", retention-days: 60}
+      - name: Small copy and frame sheet for checking
+        run: |
+          mkdir sheets
+          f=out/part${{ inputs.part }}.mp4
+          d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 $f)
+          ffmpeg -v error -i $f -vf "fps=30/$d,scale=384:216,tile=5x6" -frames:v 1 -q:v 4 sheets/part.jpg
+          ffmpeg -v error -i $f -vf "scale=854:480" -c:v libx264 -crf 28 -c:a aac -b:a 128k sheets/part_small.mp4
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git checkout -q --orphan episode-preview && git rm -rqf --cached . && git add -f sheets && git commit -qm "episode preview"
+          git push -qf origin episode-preview

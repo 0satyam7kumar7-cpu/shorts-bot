@@ -186,18 +186,23 @@ def character(k, pos, turn=0.0):
     hip = neck * k.get("hip", .57)
     h = (0, -.012, neck + R * .96)
     x, y, z = h
-    # legs and chunky sneakers
-    for s in (-1, 1):
-        lx = s * .082 * W
+    # legs and chunky sneakers, each with a hip and a knee joint for walking
+    legs_rig = {}
+    for side in (-1, 1):
+        lx = side * .082 * W
         knee = (lx * 1.08, 0, hip * .52)
+        top_joint = empty((lx, 0, hip), root)
+        low = empty(knee, top_joint)
         if k.get("shorts"):
-            blob([("l", (lx, 0, hip + .04), knee, .072 * W, .056)], legs, root)
-            blob([("l", knee, (lx * 1.15, 0, .1), .042, .032)], skin, root)
+            blob([("l", (lx, 0, hip + .02), knee, .072 * W, .056)], legs, top_joint)
+            blob([("l", knee, (lx * 1.15, 0, .1), .042, .032)], skin, low)
         else:
-            blob([("l", (lx, 0, hip + .05), knee, .074 * W, .058), ("l", knee, (lx * 1.15, 0, .11), .058, .044)], legs, root)
+            blob([("l", (lx, 0, hip + .03), knee, .074 * W, .058)], legs, top_joint)
+            blob([("l", knee, (lx * 1.15, 0, .11), .058, .044)], legs, low)
         sx = lx * 1.18
-        blob([("b", (sx, -.03, .07), .062, (1, 1.55, .85)), ("b", (sx, -.105, .055), .052, (1.1, 1.15, .78))], shoe, root)
-        box((sx, -.052, .022), (.13 * max(W, .85), .25, .042), white, root, .02)
+        blob([("b", (sx, -.03, .07), .062, (1, 1.55, .85)), ("b", (sx, -.105, .055), .052, (1.1, 1.15, .78))], shoe, low)
+        box((sx, -.052, .022), (.13 * max(W, .85), .25, .042), white, low, .02)
+        legs_rig[side] = (top_joint, low)
     torso = empty((0, 0, hip), root)
     belly = k.get("belly", 0)
     waist = hip + .12
@@ -314,7 +319,7 @@ def character(k, pos, turn=0.0):
         m = mat(k["moustache"], .6)
         for s in (-1, 1):
             line([(x, y - 1.07 * R, z - .31 * R), (x + s * .3 * R, y - 1.0 * R, z - .34 * R), (x + s * .52 * R, y - .87 * R, z - .21 * R)], .07 * R, m, head)
-    rig.update(root=root, torso=torso, head=head, arms=arms, base=Vector(pos), turn=turn, height=H, R=R, neck=neck,
+    rig.update(legs=legs_rig, hip=hip, root=root, torso=torso, head=head, arms=arms, base=Vector(pos), turn=turn, height=H, R=R, neck=neck,
                smile=k.get("smile", 1.0))
     root.location = pos; root.rotation_euler = (0, 0, turn)
     return rig
@@ -328,6 +333,9 @@ POSES = {"rest": (.14, .04, .02, .22), "wave": (2.0, .2, .85, .1), "point": (.55
 
 def pose(rig, t, left="rest", right="rest", mouth=0.0, tilt=0.0, nod=0.0, look=0.0, brow=0.0, seed=0.0, lean=0.0):
     """Set one instant of acting. left/right are the viewer's left and right; each is a name or four numbers."""
+    for side in (-1, 1):  # standing still unless gait() says otherwise
+        for joint in rig["legs"][side]:
+            joint.rotation_euler = (0, 0, 0)
     for s, p in ((-1, left), (1, right)):
         o, f, eo, ef = POSES[p] if isinstance(p, str) else p
         sway = math.sin(t * 1.9 + seed + s) * .035
@@ -353,6 +361,22 @@ def pose(rig, t, left="rest", right="rest", mouth=0.0, tilt=0.0, nod=0.0, look=0
     for o in rig["eyes"]:
         o.hide_render = blink
     rig["root"].location = (rig["base"].x, rig["base"].y, rig["base"].z + abs(math.sin(t * 1.6 + seed)) * .004)
+
+
+def gait(rig, travelled, running=False):
+    """Swing legs and arms by the distance covered, so that the feet keep pace with the ground. Call after pose()."""
+    swing, bend, arm, lean = (.8, 1.5, .9, .24) if running else (.46, .85, .45, .04)
+    phase = travelled / (1.7 * rig["hip"] * math.sin(swing)) * math.pi
+    for side in (-1, 1):
+        ph = phase + (0 if side < 0 else math.pi)
+        top, low = rig["legs"][side]
+        top.rotation_euler = (-swing * math.sin(ph), 0, 0)
+        low.rotation_euler = (bend * max(0, math.cos(ph)) + .08, 0, 0)
+        a, b = rig["arms"][side]
+        a.rotation_euler = (arm * math.sin(ph), -side * .13, 0)
+        b.rotation_euler = (-(1.5 if running else .35), 0, 0)
+    rig["torso"].rotation_euler = (lean, 0, math.sin(phase) * .06)
+    rig["root"].location.z = rig["base"].z + abs(math.cos(phase)) * (.05 if running else .022) - (.03 if running else .012)
 
 
 def goat(pos, turn=0.0):

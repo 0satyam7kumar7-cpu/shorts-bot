@@ -229,6 +229,8 @@ def make_script(done, lang, subject="", forced=""):
         for fmt in dict.fromkeys([fmt, "story"]):  # if a game format fails the check, tell it as a story
             for attempt in range(3):  # Hindi in English letters is pronounced badly
                 s = write(lang, topic, source, fmt)
+                if isinstance(s, list):  # the reply is sometimes wrapped in a list
+                    s = s[0] if s else {}
                 if lang != "hi" or devanagari(s):
                     break
                 print("Script was not in Devanagari, writing again", flush=True)
@@ -238,6 +240,8 @@ def make_script(done, lang, subject="", forced=""):
                         + f'? Every number, count and date must match SOURCE exactly, in both the spoken line and the caption. Also'
                         f' is it all cheerful and family-friendly? Return JSON {{"ok": bool, "problems": [str]}}.\n'
                         f"SCRIPT: {json.dumps(lines, ensure_ascii=False)}\nSOURCE: {source}")
+            if isinstance(check, list):
+                check = check[0] if check else {}
             if check.get("ok") is True and s.get("scenes"):
                 break
         if check.get("ok") is True and s.get("scenes"):
