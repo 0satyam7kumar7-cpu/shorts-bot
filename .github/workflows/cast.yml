@@ -1,0 +1,22 @@
+name: Cartoon cast pictures
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 >/dev/null
+      - run: pip install -q bpy
+      - run: python series/cast.py 40
+      - name: Publish the pictures for review
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          mkdir /tmp/cast && cp out/*.jpg /tmp/cast/
+          git checkout -q --orphan cast && git rm -rfq . && cp /tmp/cast/*.jpg .
+          git add -f *.jpg && git commit -qm "Cast pictures" && git push -qf origin cast
