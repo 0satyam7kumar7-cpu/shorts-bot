@@ -272,7 +272,7 @@ def stills(part):
 def effect(kind, rate=24000):
     """Small sound effects made from plain tones, so there is no hiss and nothing to license."""
     def tone(freqs, secs, decay, level, sweep=0.0, at=0.0):
-        out = [0.0] * int((at + secs) * rate)
+        out = [0.0] * (int(at * rate) + int(secs * rate))
         for i in range(int(secs * rate)):
             x = i / rate
             v = sum(math.sin(2 * math.pi * (fr + sweep * x / 2) * x) for fr in freqs) / len(freqs)
