@@ -1,0 +1,90 @@
+name: Series premiere Short
+on:
+  workflow_dispatch:
+    inputs:
+      mode: {description: "stills = test pictures only, preview = full video without upload, upload = full video, private", default: "stills"}
+concurrency:
+  group: premiere
+permissions:
+  contents: write
+jobs:
+  stills:
+    if: inputs.mode == 'stills'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 >/dev/null
+      - run: pip install -q bpy
+      - run: python series/premiere.py stills
+      - name: Publish the pictures for review
+        run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          mkdir /tmp/s && cp out/*.jpg /tmp/s/
+          git checkout -q --orphan stills && git rm -rfq . && cp /tmp/s/*.jpg .
+          git add -f *.jpg && git commit -qm "Premiere stills" && git push -qf origin stills
+  voice:
+    if: inputs.mode != 'stills'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: pip install -q requests numpy
+      - run: python series/premiere.py voice
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with: {name: premiere-voice, path: out/voice, retention-days: 7}
+  render:
+    needs: voice
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libgl1 >/dev/null
+      - run: pip install -q bpy
+      - uses: actions/download-artifact@v4
+        with: {name: premiere-voice, path: out/voice}
+      - run: python series/premiere.py render ${{ matrix.part }} 20
+      - uses: actions/upload-artifact@v4
+        with: {name: "premiere-frames-${{ matrix.part }}", path: out/frames, retention-days: 3}
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu >/dev/null
+      - run: pip install -q google-api-python-client google-auth
+      - uses: actions/download-artifact@v4
+        with: {name: premiere-voice, path: out/voice}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "premiere-frames-*", path: out/frames, merge-multiple: true}
+      - run: python series/premiere.py assemble
+        env:
+          PREVIEW: ${{ inputs.mode != 'upload' }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with: {name: premiere-video, path: out/premiere.mp4, retention-days: 14}
+      - name: Frame sheet for checking
+        run: |
+          mkdir sheets
+          d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 out/premiere.mp4)
+          ffmpeg -v error -i out/premiere.mp4 -vf "fps=24/$d,scale=270:480,tile=6x4" -frames:v 1 -q:v 4 sheets/premiere.jpg
+          ffmpeg -v error -i out/premiere.mp4 -vf "scale=360:640" -c:v libx264 -crf 30 -c:a aac -b:a 96k sheets/premiere_small.mp4
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git checkout -q --orphan preview && git rm -rqf --cached . && git add -f sheets && git commit -qm "preview sheets"
+          git push -qf origin preview

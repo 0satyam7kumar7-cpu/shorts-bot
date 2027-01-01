@@ -5,11 +5,15 @@ import numpy as np
 import requests
 
 SR = 44100
-def dramatic_voice(scenes, tmp, lang):
-    """Both characters in one Gemini TTS call, then cut at the pauses."""
+def dramatic_voice(scenes, tmp, lang, cast=None):
+    """Both characters in one Gemini TTS call, then cut at the pauses. cast maps a name to (voice, style)."""
     styles = {"host": ("Hindi" if lang == "hi" else "English") + " science storyteller: curious, warm, energetic, brisk",
               "bolt": ("Hindi" if lang == "hi" else "English") + " young woman chatting with a friend: curious, surprised, lively"}
     voices = {"host": os.getenv("TTS_VOICE") or "Puck", "bolt": os.getenv("BOLT_VOICE") or "Leda"}
+    if cast:
+        present = {s["who"] for s in scenes}
+        voices = {k: v[0] for k, v in cast.items() if k in present}
+        styles = {k: v[1] for k, v in cast.items()}
     parts = [{"text": s["say"] + " <long pause>",
               "speech_metadata": {"speaker": s.get("who", "host"), "style": styles.get(s.get("who"), styles["host"]) + (", " + s["mood"] if s.get("mood") else "")}}
              for s in scenes]
