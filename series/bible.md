@@ -41,3 +41,10 @@ water wheel before the monsoon flood — to save the village, not to rob it.
 
 ## Music (series/music, see CREDITS.txt; credit lines go in every description)
 happy, comedy, mystery, suspense, tense, action, sad
+
+## Viewer-built Rampur (approved 1 Jan 2027)
+Viewers comment a jugaad; the characters build it, real physics is calculated, it works or fails honestly with
+"Idea: @username", and what works stays in the town for good. First question goes in the pinned comment of the
+cast Short (3 Jan). Episode 1 stays as planned; ideas go into later Shorts or Episode 2.
+The series is aimed at teens and adults, not at children.
+Skip abusive names and ideas; show only the public handle.
