@@ -1,6 +1,12 @@
 name: Daily Short
 on:
-  # automatic runs are off: the owner wants only the step-by-step build style (build.yml)
+  schedule:
+    # two conversation-style Shorts a day, ready about 11:00 and 17:30 IST
+    - cron: "17 5 * * *"
+    - cron: "47 11 * * *"
+    # second chance for each
+    - cron: "3 6 * * *"
+    - cron: "33 12 * * *"
   workflow_dispatch:
     inputs:
       count: {description: "How many videos", default: "1"}
@@ -17,7 +23,29 @@ permissions:
   contents: write
   actions: read
 jobs:
+  slot:
+    # GitHub sometimes starts timers late or not at all, so each slot has a second timer; this stops doubles
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 40}
+      - id: check
+        run: |
+          go=true
+          if [ "${{ github.event_name }}" = schedule ]; then
+            now=$(( 10#$(date -u +%H) * 60 + 10#$(date -u +%M) )); due=0
+            for t in $SLOTS; do [ $now -ge $t ] && due=$((due + 1)); done
+            made=$(python3 -c "import json,time;print(json.load(open('daily.json')).get(time.strftime('%Y-%m-%d',time.gmtime()),0))" 2>/dev/null || echo 0)
+            echo "due $due, made $made"; [ "$made" -lt "$due" ] || go=false
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+        env:
+          SLOTS: "317 707"
   make:
+    needs: slot
+    if: needs.slot.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:

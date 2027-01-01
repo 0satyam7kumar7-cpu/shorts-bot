@@ -13,6 +13,10 @@ Rampur, a river village with one bridge, a bazaar, an old water tower and a lock
 - **Dadi**: remembers old village stories; her half-remembered tales hold clues.
 - **Chintu**: small neighbour with a goat, Moti, that eats evidence.
 
+## Lessons from the owner (apply to everything new)
+- The first 3 seconds decide whether people watch: open on the most startling moment, moving, with a face or an event, never a calm scene.
+- Dadi must sound old: slow, frail, low energy.
+
 ## Rules for every episode
 1. Cold open with a strange event in the first 20 seconds.
 2. One real problem solved by building something, with the true science shown.

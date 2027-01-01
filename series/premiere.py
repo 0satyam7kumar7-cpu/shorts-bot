@@ -17,7 +17,7 @@ VOICES = {  # name: (Gemini voice, how to act)
     "bittu": ("Puck", "Hindi, a 19 year old inventor: confident, playful, fast"),
     "gudiya": ("Leda", "Hindi, a sharp teenage girl: teasing, sarcastic, lively"),
     "seth": ("Algenib", "Hindi, a greedy middle aged shopkeeper: sly, slow, amused"),
-    "dadi": ("Gacrux", "Hindi, a wise old grandmother: soft, mysterious"),
+    "dadi": ("Gacrux", "Hindi, a very old grandmother of 75: slow, tired, frail and slightly shaky voice, breathy, with pauses, never energetic"),
     "chintu": ("Zephyr", "Hindi, a small excited child: high, panicked, funny"),
 }
 BEATS = [  # key, speaker, spoken line, English caption, name card, music

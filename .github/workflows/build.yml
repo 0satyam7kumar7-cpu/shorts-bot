@@ -6,6 +6,11 @@ on:
     - cron: "7 6 * * *"
     - cron: "7 12 * * *"
     - cron: "7 14 * * *"
+    # second chance for each
+    - cron: "23 3 * * *"
+    - cron: "53 6 * * *"
+    - cron: "53 12 * * *"
+    - cron: "53 14 * * *"
   workflow_dispatch:
     inputs:
       idea: {description: "base:goal, e.g. bed:plane (empty = next in line)", default: ""}
@@ -18,7 +23,29 @@ permissions:
   contents: write
   actions: read
 jobs:
+  slot:
+    # GitHub sometimes starts timers late or not at all, so each slot has a second timer; this stops doubles
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.check.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 40}
+      - id: check
+        run: |
+          go=true
+          if [ "${{ github.event_name }}" = schedule ]; then
+            now=$(( 10#$(date -u +%H) * 60 + 10#$(date -u +%M) )); due=0
+            for t in $SLOTS; do [ $now -ge $t ] && due=$((due + 1)); done
+            made=$(git log --since="$(date -u +%Y-%m-%dT00:00:00Z)" --grep="^Add build idea" --oneline | wc -l)
+            echo "due $due, made $made"; [ "$made" -lt "$due" ] || go=false
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+        env:
+          SLOTS: "157 367 727 847"
   make:
+    needs: slot
+    if: needs.slot.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
