@@ -85,6 +85,7 @@ class World:
         self.goat = cast.goat((0, 0, 0))
         self.bridge = self.group(self.make_bridge)
         self.group(self.make_mill)
+        cast.ball((31.6, 22, 7.5), 1.0, cast.mat("#fff4d0", .5, glow=3))
         self.sparks = self.group(self.make_sparks)
         self.sun = [o for o in self.scene.collection.objects if o.type == "LIGHT"]
 
@@ -153,8 +154,8 @@ class World:
     def light(self, kind):
         sky, strength, e1, c1, e2, c2 = {
             "day": ("#9fd0f5", .75, 3.1, "#ffe6bd", 1.3, "#bcd6ff"),
-            "dusk": ("#f3996b", .55, 2.6, "#ff9a4d", 1.2, "#8f7bff"),
-            "night": ("#233a75", .6, 1.5, "#9fb8ff", 1.0, "#3fd0ff")}[kind]
+            "dusk": ("#e7a58c", .6, 2.2, "#ffbe85", 1.3, "#a79bff"),
+            "night": ("#2a4488", .8, 2.0, "#b4c8ff", 1.5, "#3fd0ff")}[kind]
         bg = self.scene.world.node_tree.nodes["Background"]
         bg.inputs["Color"].default_value = (*self.c.lin(sky), 1); bg.inputs["Strength"].default_value = strength
         for lamp, energy, color in zip(self.sun, (e1, e2), (c1, c2)):
@@ -184,7 +185,7 @@ class World:
         act = lambda who, x, y, turn, left, right, **kw: pose(self.place(who, x, y, turn), t, left, right, **kw)
         m = mouth
         if key == "bridge":
-            cam = ((30.3, -6.4, 2.5), (30, 2, .8), (30, -4.9, 1.7), (30, 2, .7), 45)
+            cam = ((30.5, -5.2, 2.0), (30, 2, 1.0), (30, -3.9, 1.35), (30, 2, .9), 45)
         elif key == "bittu":
             act("bittu", 0, 0, 0, "hip" if f > .45 else "rest", "point" if .45 < f else "wave", mouth=m, brow=.5, tilt=.05, seed=1)
             cam = ((.45, -2.9, 1.25), (0, 0, 1.14), (0, -2.15, 1.38), (0, 0, 1.28), 55)
@@ -199,13 +200,13 @@ class World:
             cam = ((0, -2.7, 1.15), (0, 0, 1.0), (0, -1.7, 1.25), (0, 0, 1.15), 58)
         elif key == "chintu":
             self.show(goat, True)
-            self.goat["root"].location = (.3, -.12, 0); self.goat["root"].rotation_euler = (0, 0, -2.5)
+            self.goat["root"].location = (.27, .05, 0); self.goat["root"].rotation_euler = (0, 0, -2.5)
             self.goat["head"].rotation_euler = (math.sin(t * 13) * .08, math.sin(t * 7) * .12, 0)
-            act("chintu", -.24, 0, .25, "up" if f < .55 else "hip", "point", mouth=m, brow=1, nod=.08, look=.15, seed=5)
-            cam = ((0, -2.9, 1.15), (0, 0, .78), (.05, -2.35, .95), (.03, 0, .72), 55)
+            act("chintu", -.27, -.05, .25, "up" if f < .55 else "hip", "up" if f < .55 else "point", mouth=m, brow=1, nod=.08, look=.15, seed=5)
+            cam = ((0, -3.9, 1.2), (.04, 0, .78), (.04, -3.25, .98), (.04, 0, .72), 55)
         elif key == "mill":
             self.wheel.rotation_euler = (0, max(0, f - .18) * 4.2, 0)
-            cam = ((-31.2, -6.6, 1.5), (-30.4, 3, 1.6), (-29.9, -3.4, 1.5), (-29.8, 3, 1.5), 45)
+            cam = ((-31.4, -9.2, 1.7), (-30.6, 3, 1.75), (-30.4, -6.8, 1.6), (-30.4, 3, 1.65), 45)
         else:
             act("seth", -.82, .75, .12, "phone", "hip", seed=3)
             act("dadi", .8, .7, -.12, "rest", "show", seed=4)
@@ -214,7 +215,7 @@ class World:
             act("chintu", .62, -.1, -.1, "up", "up", seed=5)
             self.show(goat, True)
             self.goat["root"].location = (-.05, -.62, 0); self.goat["root"].rotation_euler = (0, 0, -.5)
-            cam = ((0, -7.6, 1.6), (0, 0, 1.12), (0, -6.5, 1.35), (0, 0, 1.05), 52)
+            cam = ((0, -6.6, 1.55), (0, 0, 1.08), (0, -5.5, 1.35), (0, 0, 1.02), 52)
         a0, l0, a1, l1, lens = cam
         s = f * f * (3 - 2 * f)
         V = self.c.Vector

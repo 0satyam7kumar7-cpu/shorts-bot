@@ -201,10 +201,11 @@ def character(k, pos, turn=0.0):
     torso = empty((0, 0, hip), root)
     belly = k.get("belly", 0)
     waist = hip + .12
+    slim = .108 if k.get("jacket") else .124  # girls' tops nip in, the others fall straight
     mid = (waist + neck - .09) / 2
     front = lambda b: -belly * b
     loose = .014 if k.get("hoodie") else 0
-    lathe([(hip - .045, .122 * W + loose, .095 + loose, front(.02)), (waist, .108 * W + belly * .06 + loose, .086 + belly * .07 + loose, front(.07)),
+    lathe([(hip - .045, .122 * W + loose, .095 + loose, front(.02)), (waist, slim * W + belly * .06 + loose, .086 + belly * .07 + loose, front(.07)),
            (mid, .128 * W + belly * .045 + loose, .097 + belly * .05 + loose, front(.05)), (neck - .15, .16 * W + loose / 2, .104 + loose / 2, front(.01)),
            (neck - .085, .175 * W, .095, 0), (neck - .035, .13 * W, .08, 0), (neck - .005, .062, .052, 0), (neck + .004, .03, .03, 0)], top, torso)
     blob([("b", (0, 0, hip - .01), .104 * W, (1.08, .82, .75))], legs, root)
@@ -273,22 +274,27 @@ def character(k, pos, turn=0.0):
     if style == "quiff":  # short sides, high swept front
         hair += [P(-.3, -.52, .88, .34, (1.15, 1, .85)), P(0, -.62, 1.02, .37, (1.2, .95, .9)), P(.3, -.5, 1.1, .33),
                  P(.48, -.22, 1.08, .24), P(.05, -.15, 1.15, .38, (1.4, 1.2, .7))]
-    if style == "ponytail":
-        hair += [P(-.5, -.52, .68, .36, (1.3, .8, .65)), P(.15, -.66, .76, .34, (1.6, .7, .55)), P(.72, -.35, .45, .26, (.8, .9, 1.4)),
-                 P(0, .72, .82, .34)]
-        hair += [P(.1 + i * .1, 1.02 + i * .03 - i * i * .012, .72 - i * .36, .36 - i * .034) for i in range(7)]
-        ring((x + .05 * R, y + .9 * R, z + .78 * R), .22 * R, .22 * R, .05 * R, mat("#22d3ee", .4), head)
+    if style == "ponytail":  # side-swept fringe, locks framing the face, a high tail swinging to one side
+        hair += [P(-.48, -.54, .68, .38, (1.3, .8, .65)), P(.12, -.68, .74, .36, (1.7, .7, .52)), P(.7, -.4, .48, .28, (.8, .9, 1.4))]
+        for s in (-1, 1):
+            hair += [P(s * (.93 + i * .015), -.3 + i * .06, .12 - i * .33, .25 - i * .016, (.85, .9, 1.25)) for i in range(5)]
+        hair += [P(.6, .35, 1.0, .42)]
+        hair += [P(.86 + min(i, 3) * .17, .3, 1.04 - i * i * .055 - i * .1, .4 - i * .036) for i in range(7)]
+        ring((x + .74 * R, y + .22 * R, z + 1.04 * R), .22 * R, .22 * R, .06 * R, mat("#22d3ee", .4), head)
+        for s in (-1, 1):
+            ring((x + s * 1.05 * R, y - .3 * R, z - .45 * R), .13 * R, .15 * R, .028 * R, mat("#e8b923", .2, metal=1), head)
+            line([(x + s * .52 * R, y - .93 * R, z + .16 * R), (x + s * .68 * R, y - .87 * R, z + .25 * R)], .022 * R, mat("#17100c", .7), head)
     if style == "bun":  # a neat silver cut
         hair += [P(-.6, -.45, .55, .36), P(.6, -.45, .55, .36), P(-.2, -.6, .82, .34, (1.4, .9, .8)), P(-.85, -.1, -.2, .3), P(.85, -.1, -.2, .3)]
     if style == "bald":
         hair += [P(s * .84, .2, -.05 + i * .15, .22) for s in (-1, 1) for i in range(2)] + [P(0, .84, -.12, .34, (1.9, .7, .8))]
     if style == "curly":
-        hair += [P(math.cos(i * 1.7) * .5, -.3 + math.sin(i * 2.3) * .45, .86 + (i % 3) * .07, .25) for i in range(11)]
+        hair += [P(-.45 + i * .22, -.72, .6 - (i % 2) * .06, .2) for i in range(5)]  # curls under the cap
     blob(hair, hairm, head, voxel=.01, smooth=3)
     if k.get("cap"):
         cm = mat(k["cap"], .6)
-        blob([("b", (x, y + .05 * R, z + .62 * R), R * .86, (1.04, 1.06, .72))], cm, head)
-        box((x, y + 1.05 * R, z + .52 * R), (R * .95, R * .62, R * .1), cm, head, .012, (-.16, 0, 0))  # peak worn backwards
+        blob([("b", (x, y + .02 * R, z + .62 * R), R * .93, (1.08, 1.12, .82))], cm, head)
+        box((x, y + 1.05 * R, z + .52 * R), (R * .95, R * .62, R * .12), cm, head, .012, (-.16, 0, 0))  # peak worn backwards
     if k.get("glasses"):
         frame = mat(k["glasses"], .25, metal=1)
         for s in (-1, 1):
