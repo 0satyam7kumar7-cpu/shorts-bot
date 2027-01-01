@@ -1,4 +1,4 @@
-"""The cartoon cast of "गाँव का जुगाड़ू": smooth 3D characters built in Blender. Run: python series/cast.py [samples]"""
+"""The cartoon cast of "गाँव का जुगाड़ू": modern, rigged 3D characters built in Blender. Run: python series/cast.py [samples]"""
 import math, random, sys
 from pathlib import Path
 
@@ -116,151 +116,237 @@ def line(points, r, m, parent=None):
     return o
 
 
+def box(p, size, m, parent=None, bevel=.01, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=p, rotation=rot)
+    o = bpy.context.object; o.scale = size
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    b = o.modifiers.new("b", "BEVEL"); b.width = bevel; b.segments = 4
+    bpy.context.view_layer.update()
+    return add(o, m, parent)
+
+
+def ring(c, rx, ry, r, m, parent=None, flat="xz"):
+    pts = [i * math.pi / 8 for i in range(17)]
+    at = (lambda a: (c[0] + math.cos(a) * rx, c[1], c[2] + math.sin(a) * ry)) if flat == "xz" else \
+         (lambda a: (c[0] + math.cos(a) * rx, c[1] + math.sin(a) * ry, c[2]))
+    return line([at(a) for a in pts], r, m, parent)
+
+
 def face(h, R, k, head):
-    """Big expressive eyes, brows, nose and mouth on a head of radius R centred at h."""
+    """Eyes with lids, brows, nose, and a mouth that can open; returns the parts that animate."""
     x0, y0, z0 = h
-    at = lambda x, z, lift=.012: (x0 + x, y0 - math.sqrt(max(R * R - x * x - z * z, 0)) - lift, z0 + z)
-    brow = mat(k.get("brow", "#1c120d"), .7)
+    at = lambda x, z, lift=.01: (x0 + x, y0 - math.sqrt(max(R * R - x * x - z * z, 0)) - lift, z0 + z)
+    skin = mat(k["skin"], .55, .3)
+    brow = mat(k.get("brow", "#17100c"), .7)
     size = k.get("eye", 1.0)
+    rig = {"lids": [], "eyes": []}
+    brows = empty((x0, y0 - R, z0 + .42 * R), head)
     for s in (-1, 1):
-        ex, ey, ez = x0 + s * .36 * R, y0 - .80 * R, z0 + .04 * R
-        ball((ex, ey, ez), .25 * R * size, mat("#f7f4ee", .25), head, (1, .72, 1.14))
-        ball((ex - s * .02 * R, y0 - .965 * R - .004, ez), .145 * R * size, mat(k.get("iris", "#4a2a12"), .15), head, (1, .35, 1.08))
-        ball((ex - s * .02 * R, y0 - 1.005 * R - .005, ez), .08 * R * size, mat("#070505", .1), head, (1, .35, 1.08))
-        ball((ex + .02 * R, y0 - 1.035 * R - .007, ez + .065 * R), .028 * R, mat("#ffffff", .1, glow=1.5), head)
+        ex, ey, ez = x0 + s * .34 * R, y0 - .81 * R, z0 + .02 * R
+        rig["eyes"] += [
+            ball((ex, ey, ez), .2 * R * size, mat("#f7f4ee", .25), head, (1.08, .72, 1.05)),
+            ball((ex - s * .015 * R, y0 - .945 * R - .003, ez), .118 * R * size, mat(k.get("iris", "#4a2a12"), .12), head, (1, .35, 1.06)),
+            ball((ex - s * .015 * R, y0 - .977 * R - .004, ez), .066 * R * size, mat("#050404", .08), head, (1, .35, 1.06)),
+            ball((ex + .025 * R, y0 - 1.0 * R - .006, ez + .05 * R), .025 * R, mat("#ffffff", .1, glow=1.5), head)]
+        top = ez + .2 * R * size
+        line([(ex - .21 * R, y0 - .93 * R, top - .07 * R), (ex, y0 - .985 * R - .004, top - .01 * R),
+              (ex + .21 * R, y0 - .93 * R, top - .07 * R)], .022 * R, brow, head)  # upper lash line
+        lid = ball((ex, y0 - .9 * R, ez), .23 * R * size, skin, head, (1.12, .62, 1.05))
+        lash = line([(ex - .2 * R, y0 - 1.06 * R, ez - .02 * R), (ex, y0 - 1.085 * R, ez - .07 * R),
+                     (ex + .2 * R, y0 - 1.06 * R, ez - .02 * R)], .025 * R, brow, head)
+        lid.hide_render = lash.hide_render = True
+        rig["lids"] += [lid, lash]
         lift = k.get("brow_in", 0.0)
-        line([at(s * .58 * R, .40 * R, .03 * R), at(s * .36 * R, .50 * R, .04 * R),
-              at(s * .14 * R, (.43 + lift) * R, .03 * R)], .036 * R * k.get("thick", 1), brow, head)
-        ball((x0 + s * .99 * R, y0, z0 - .05 * R), .19 * R, mat(k["skin"], .55, .3), head, (.55, .8, 1.1))
-    ball((x0, y0 - .97 * R, z0 - .19 * R), .12 * R * k.get("nose", 1), mat(k["nose_skin"], .5, .3), head, (1, .85, .9))
-    smile, w = k.get("smile", 1.0), .27 * R
-    z = -.45 * R
-    if k.get("open"):
-        ball((x0, y0 - .86 * R, z0 + z - .03 * R), .15 * R, mat("#4a0e12", .5), head, (1.35, .55, .8))
-        ball((x0, y0 - .93 * R, z0 + z + .035 * R), .09 * R, mat("#fbf8f0", .3), head, (1.6, .3, .38))
-        ball((x0, y0 - .915 * R, z0 + z - .09 * R), .08 * R, mat("#c4484e", .4), head, (1.3, .35, .5))
-    line([at(-w, z + smile * .09 * R), at(-w / 2, z + smile * .02 * R), at(0, z), at(w / 2, z + smile * .02 * R),
-          at(w, z + smile * .09 * R)], .026 * R, mat(k.get("lip", "#8c3b34"), .45), head)
+        line([at(s * .55 * R, .36 * R, .03 * R), at(s * .35 * R, .46 * R, .04 * R), at(s * .13 * R, (.39 + lift) * R, .03 * R)],
+             .034 * R * k.get("thick", 1), brow, brows)
+        ball((x0 + s * .97 * R, y0, z0 - .08 * R), .16 * R, skin, head, (.5, .8, 1.15))
+    line([(x0, y0 - .98 * R, z0 - .02 * R), (x0, y0 - 1.06 * R, z0 - .2 * R)], .045 * R, skin, head)
+    ball((x0, y0 - 1.0 * R, z0 - .21 * R), .095 * R * k.get("nose", 1), mat(k["nose_skin"], .5, .3), head, (1.1, .85, .85))
+    smile, w, z = k.get("smile", 1.0), .24 * R, -.47 * R
+    rig["closed"] = line([at(-w, z + smile * .09 * R), at(-w / 2, z + smile * .02 * R), at(0, z), at(w / 2, z + smile * .02 * R),
+                          at(w, z + smile * .09 * R)], .026 * R, mat(k.get("lip", "#8a3a34"), .4), head)
+    mouth = empty((x0, y0 - .9 * R, z0 + z), head)
+    rig["open"] = [ball((x0, y0 - .87 * R, z0 + z), .15 * R, mat("#3f0a10", .5), mouth, (1.35, .55, .85)),
+                   ball((x0, y0 - .93 * R, z0 + z + .065 * R), .085 * R, mat("#fbf8f0", .3), mouth, (1.65, .3, .35)),
+                   ball((x0, y0 - .925 * R, z0 + z - .06 * R), .08 * R, mat("#c4484e", .4), mouth, (1.3, .35, .45))]
+    for o in rig["open"]:
+        o.hide_render = True
+    rig["mouth"], rig["brows"] = mouth, brows
+    return rig
 
 
 def character(k, pos, turn=0.0):
-    """k describes one person; returns the root so a scene can place and move them."""
+    """One person with shoulder, elbow, head, brow, mouth and eyelid joints; returns the rig."""
     H, R, W = k["height"], k["head"], k.get("width", 1.0)
     root = empty((0, 0, 0))
     skin = mat(k["skin"], .55, .3)
-    shirt, legs, shoe, hairm = mat(k["shirt"], .8), mat(k["legs"], .85), mat(k["shoe"], .45), mat(k["hair"], .5)
-    neck = H - 2 * R * .96
-    hip = neck * k.get("hip", .52)
-    h = (0, -.01, neck + R * .93)
-    # legs and shoes
+    top, legs, shoe, hairm = mat(k["top"], .85), mat(k["legs"], .85), mat(k["shoe"], .4), mat(k["hair"], .42)
+    white = mat("#f4f2ee", .45)
+    neck = H - 2 * R * .98
+    hip = neck * k.get("hip", .57)
+    h = (0, -.012, neck + R * .96)
+    x, y, z = h
+    # legs and chunky sneakers
     for s in (-1, 1):
-        x = s * .085 * W
-        blob([("l", (x, 0, hip + .05), (x * 1.05, 0, hip * .52), .075 * W, .058), ("l", (x * 1.05, 0, hip * .52), (x * 1.1, 0, .1), .058, .045)], legs, root)
-        blob([("b", (x * 1.15, -.035, .055), .07, (1, 1.6, .8)), ("b", (x * 1.15, -.105, .045), .055, (1.05, 1.1, .75))], shoe, root)
-    # body: a fitted shirt with rounded shoulders
+        lx = s * .082 * W
+        knee = (lx * 1.08, 0, hip * .52)
+        if k.get("shorts"):
+            blob([("l", (lx, 0, hip + .04), knee, .072 * W, .056)], legs, root)
+            blob([("l", knee, (lx * 1.15, 0, .1), .042, .032)], skin, root)
+        else:
+            blob([("l", (lx, 0, hip + .05), knee, .074 * W, .058), ("l", knee, (lx * 1.15, 0, .11), .058, .044)], legs, root)
+        sx = lx * 1.18
+        blob([("b", (sx, -.03, .07), .062, (1, 1.55, .85)), ("b", (sx, -.105, .055), .052, (1.1, 1.15, .78))], shoe, root)
+        box((sx, -.052, .022), (.13 * max(W, .85), .25, .042), white, root, .02)
+    torso = empty((0, 0, hip), root)
     belly = k.get("belly", 0)
     waist = hip + .12
     mid = (waist + neck - .09) / 2
     front = lambda b: -belly * b
-    lathe([(hip - .02, .118 * W, .092, front(.02)), (waist, .11 * W + belly * .06, .088 + belly * .07, front(.07)),
-           (mid, .128 * W + belly * .045, .098 + belly * .05, front(.05)), (neck - .15, .16 * W, .105, front(.01)),
-           (neck - .085, .175 * W, .095, 0), (neck - .035, .13 * W, .08, 0), (neck - .005, .06, .05, 0), (neck + .004, .03, .03, 0)], shirt, root)
-    if k.get("kurta"):
-        lathe([(hip - .2, .158 * W, .128, 0), (hip - .02, .135 * W, .108, 0), (waist + .01, .114 * W, .093, 0)], shirt, root)
-        lathe([(hip - .212, .162 * W, .131, 0), (hip - .185, .159 * W, .129, 0)], mat("#f2c14e", .6), root)
-        line([(0, -.103, neck - .03), (0, -.113, neck - .19)], .007, mat("#f2c14e", .6), root)
-    if k.get("skirt"):
-        lathe([(.13, .24 * W, .19, 0), (hip * .5, .19 * W, .15, 0), (hip, .14 * W, .112, 0), (waist + .02, .113 * W, .092, 0)], shirt, root)
-        lathe([(.118, .247 * W, .196, 0), (.175, .235 * W, .186, 0)], mat("#f2c14e" if k["shirt"] != "#f2a20c" else "#7b2d8e", .6), root)
-    else:
-        blob([("b", (0, 0, hip - .01), .105 * W, (1.08, .82, .75))], legs, root)
-    blob([("l", (0, 0, neck - .08), (0, 0, neck + .06), .052, .05)], skin, root)
-    # arms and hands
+    loose = .014 if k.get("hoodie") else 0
+    lathe([(hip - .045, .122 * W + loose, .095 + loose, front(.02)), (waist, .108 * W + belly * .06 + loose, .086 + belly * .07 + loose, front(.07)),
+           (mid, .128 * W + belly * .045 + loose, .097 + belly * .05 + loose, front(.05)), (neck - .15, .16 * W + loose / 2, .104 + loose / 2, front(.01)),
+           (neck - .085, .175 * W, .095, 0), (neck - .035, .13 * W, .08, 0), (neck - .005, .062, .052, 0), (neck + .004, .03, .03, 0)], top, torso)
+    blob([("b", (0, 0, hip - .01), .104 * W, (1.08, .82, .75))], legs, root)
+    blob([("l", (0, 0, neck - .08), (0, 0, neck + .07), .048, .046)], skin, torso)
+    if k.get("hoodie"):
+        trim = mat(k.get("trim", "#f4f2ee"), .7)
+        ring((0, .012, neck - .012), .09, .075, .026, top, torso, "xy")
+        blob([("b", (0, .095, neck - .06), .085, (1.35, .7, 1.05))], top, torso)  # the hood on the back
+        for s in (-1, 1):
+            line([(s * .032, -.085, neck - .035), (s * .042, -.118, neck - .11), (s * .045, -.122, neck - .2)], .006, trim, torso)
+        box((0, -(.108 + loose + belly * .1), waist - .02), (.17 * W, .016, .085), top, torso, .02)
+        ring((0, 0, hip - .035), .128 * W + loose, .1 + loose, .016, top, torso, "xy")
+    if k.get("jacket"):
+        over = lambda zz, rx, ry, cy: (zz, rx + .02, ry + .02, cy)
+        lathe([over(waist - .04, .108 * W + belly * .06, .086 + belly * .07, front(.07)), over(mid, .128 * W + belly * .045, .097 + belly * .05, front(.05)),
+               over(neck - .15, .16 * W, .104, front(.01)), over(neck - .075, .172 * W, .095, 0), (neck - .015, .1 * W, .075, 0)],
+              mat(k["jacket"], .6), torso, gap=.95, thick=.016)
+    if k.get("chain"):
+        line([(math.sin(a) * .07, -.06 - math.cos(a) * (.062 + belly * .06), neck - .02 - math.cos(a) * .13) for a in [-1.5 + i * .25 for i in range(13)]],
+             .007, mat("#e8b923", .2, metal=1), torso)
+    if k.get("headphones"):
+        cup = mat(k["headphones"], .3)
+        line([(-.085, -.03, neck + .005), (-.07, .06, neck + .015), (0, .09, neck + .02), (.07, .06, neck + .015), (.085, -.03, neck + .005)], .016, cup, torso)
+        for s in (-1, 1):
+            ball((s * .092, -.055, neck - .012), .045, cup, torso, (.7, 1, 1), (0, s * .5, 0))
+            ball((s * .114, -.062, neck - .012), .022, mat("#22d3ee", .3, glow=2.5), torso, (.4, 1, 1))
+    # arms hang straight at rest; pose() turns the joints
+    arms = {}
     for s in (-1, 1):
-        sh = Vector((s * .148 * W, 0, neck - .085))
-        pose = k.get("arms", ((.27, -.02, -.21), (.31, -.06, -.44)))[0 if s < 0 else 0]
-        el = Vector((s * pose[0] * W, pose[1], neck + pose[2]))
-        low = k.get("arms", ((.27, -.02, -.21), (.31, -.06, -.44)))[1]
-        wr = Vector((s * low[0] * W, low[1], neck + low[2]))
-        if s == 1 and k.get("wave"):
-            el, wr = Vector((.33 * W, -.04, neck - .14)), Vector((.41 * W, -.1, neck + .12))
-        arm = empty(sh, root)
-        blob([("l", sh, el, .056 * W, .044), ("l", el, el.lerp(wr, .45), .049, .042)], shirt, arm)
-        blob([("l", el.lerp(wr, .45), wr, .035, .03)], skin, arm)
-        d = (wr - el).normalized()
-        palm = wr + d * .045
-        hand = [("b", palm, .045, (.95, .65, 1.05))]
-        for f in (-.03, -.01, .01, .03):
-            base = palm + Vector((f, -.004, 0))
-            hand.append(("l", base, base + d * .065, .0125, .0105))
-        hand.append(("l", palm + Vector((-s * .03, -.01, 0)), palm + Vector((-s * .062, -.025, 0)) + d * .03, .016, .012))
-        blob(hand, skin, arm, voxel=.006, smooth=2)
-    # head
-    head = empty((0, 0, neck + .02), root)
-    x, y, z = h
-    blob([("b", h, R), ("b", (x, y - .18 * R, z - .42 * R), .68 * R, (1.05, 1, .82)),
-          ("b", (x - .36 * R, y - .42 * R, z - .3 * R), .42 * R), ("b", (x + .36 * R, y - .42 * R, z - .3 * R), .42 * R)],
-         skin, head, voxel=.008, smooth=5)
-    face(h, R, dict(k, nose_skin=k.get("nose_skin", k["skin"])), head)
+        sh = Vector((s * (.16 * W + loose / 2), 0, neck - .09))
+        el = sh + Vector((0, 0, -.215 * H / 1.6))
+        wr = el + Vector((0, 0, -.2 * H / 1.6))
+        a = empty(sh, torso)
+        sleeve = mat(k["jacket"], .6) if k.get("jacket") else top
+        blob([("l", sh, el, .056 * W + loose / 2, .042 + loose / 2)], sleeve, a)
+        f = empty(el, a)
+        long = not k.get("short_sleeves")
+        blob([("l", el, el.lerp(wr, .8 if long else .1), .045 + loose / 2, .037 + loose / 2)], sleeve, f)
+        blob([("l", el.lerp(wr, .7 if long else .05), wr, .03, .026)], skin, f)
+        palm = wr + Vector((0, 0, -.038))
+        hand = [("b", palm, .038, (.75, 1.0, 1.1))]
+        for dy in (-.024, -.008, .008, .024):
+            base = palm + Vector((0, dy, -.018))
+            hand.append(("l", base, base + Vector((0, 0, -.042)), .0105, .009))
+        hand.append(("l", palm + Vector((0, -.02, .012)), palm + Vector((-s * .012, -.052, -.025)), .013, .01))
+        blob(hand, skin, f, voxel=.005, smooth=2)
+        if k.get("watch") and s == -1:
+            ball(wr + Vector((0, 0, .012)), .036, mat("#101418", .2, metal=.8), f, (1, 1, .55))
+        if k.get("phone") and s == k.get("phone_hand", 1):
+            box(palm + Vector((-s * .034, -.014, -.02)), (.014, .072, .14), mat("#11151c", .15, metal=.5), f, .012)
+            box(palm + Vector((-s * .043, -.014, -.02)), (.003, .058, .118), mat("#5ad1ff", .2, glow=1.2), f, .001)
+        arms[s] = (a, f)
+    # head: a softer jaw than a plain ball
+    head = empty((0, 0, neck + .02), torso)
+    jaw = k.get("jaw", 1.0)
+    blob([("b", h, R), ("b", (x, y - .2 * R, z - .42 * R), .64 * R * jaw, (1.02, 1, .84)),
+          ("b", (x, y - .5 * R, z - .72 * R), .25 * R, (1.2, .9, .8)),
+          ("b", (x - .34 * R, y - .42 * R, z - .3 * R), .4 * R * jaw), ("b", (x + .34 * R, y - .42 * R, z - .3 * R), .4 * R * jaw)],
+         skin, head, voxel=.007, smooth=6)
+    rig = face(h, R, dict(k, nose_skin=k.get("nose_skin", k["skin"])), head)
     style = k["style"]
     P = lambda dx, dy, dz, r, sc=(1, 1, 1): ("b", (x + dx * R, y + dy * R, z + dz * R), r * R, sc)
     hair = []
     if style != "bald":
-        hair += [P(0, .16, .22, 1.02), P(0, .42, -.12, .84), P(0, -.12, .64, .62, (1.25, 1, .7))]
-    if style == "tuft":
-        hair += [P(-.2, -.6, .84, .3, (1.2, 1, .8)), P(.1, -.66, .96, .28), P(.38, -.55, .9, .22), P(.2, -.4, 1.08, .24)]
-    if style == "braids":
-        hair += [P(-.5, -.55, .66, .34, (1.2, .8, .7)), P(.45, -.58, .68, .3, (1.2, .8, .7))]
-        for s in (-1, 1):
-            for i in range(5):
-                hair.append(P(s * (.98 + i * .03), .1 - i * .06, -.3 - i * .34, .25 - i * .022))
-            ball((x + s * 1.1 * R, y - .19 * R, z - 1.84 * R), .17 * R, mat("#e8342f", .5), head, (1, 1, .7))
-    if style == "bun":
-        hair += [P(0, .85, .55, .52), P(-.55, -.5, .6, .32), P(.55, -.5, .6, .32)]
+        hair += [P(0, .2, .22, 1.01), P(0, .42, -.08, .84), P(0, -.1, .66, .6, (1.25, 1, .7))]
+    if style == "quiff":  # short sides, high swept front
+        hair += [P(-.3, -.52, .88, .34, (1.15, 1, .85)), P(0, -.62, 1.02, .37, (1.2, .95, .9)), P(.3, -.5, 1.1, .33),
+                 P(.48, -.22, 1.08, .24), P(.05, -.15, 1.15, .38, (1.4, 1.2, .7))]
+    if style == "ponytail":
+        hair += [P(-.5, -.52, .68, .36, (1.3, .8, .65)), P(.15, -.66, .76, .34, (1.6, .7, .55)), P(.72, -.35, .45, .26, (.8, .9, 1.4)),
+                 P(0, .72, .82, .34)]
+        hair += [P(.1 + i * .1, 1.02 + i * .03 - i * i * .012, .72 - i * .36, .36 - i * .034) for i in range(7)]
+        ring((x + .05 * R, y + .9 * R, z + .78 * R), .22 * R, .22 * R, .05 * R, mat("#22d3ee", .4), head)
+    if style == "bun":  # a neat silver cut
+        hair += [P(-.6, -.45, .55, .36), P(.6, -.45, .55, .36), P(-.2, -.6, .82, .34, (1.4, .9, .8)), P(-.85, -.1, -.2, .3), P(.85, -.1, -.2, .3)]
     if style == "bald":
-        hair += [P(s * .82, .18, -.02 + i * .16, .24) for s in (-1, 1) for i in range(2)] + [P(0, .82, -.1, .36, (1.8, .7, .8))]
-    if style == "spiky":
-        hair += [P(math.cos(i) * .45, -.25 + math.sin(i * 2) * .35, .95 + (i % 3) * .05, .26) for i in range(8)]
-    blob(hair, hairm, head, voxel=.012, smooth=3)
-    # extras
-    if k.get("goggles"):
-        gold = mat("#c98a2b", .25, metal=1)
-        for s in (-1, 1):
-            c = (x + s * .3 * R, y - .93 * R, z + .74 * R)
-            line([(c[0] + math.cos(a) * .22 * R, c[1] - .02, c[2] + math.sin(a) * .19 * R) for a in [i * math.pi / 6 for i in range(13)]], .04 * R, gold, head)
-            ball(c, .19 * R, mat("#4fc3e8", .05, metal=.6), head, (1, .3, .85))
-        line([(x + R * 1.02 * math.cos(a), y + R * 1.02 * math.sin(a), z + .72 * R * (.75 if math.sin(a) > 0 else 1))
-              for a in [-1.2 + i * .43 for i in range(14)]], .045 * R, mat("#5a3a22", .7), head)
+        hair += [P(s * .84, .2, -.05 + i * .15, .22) for s in (-1, 1) for i in range(2)] + [P(0, .84, -.12, .34, (1.9, .7, .8))]
+    if style == "curly":
+        hair += [P(math.cos(i * 1.7) * .5, -.3 + math.sin(i * 2.3) * .45, .86 + (i % 3) * .07, .25) for i in range(11)]
+    blob(hair, hairm, head, voxel=.01, smooth=3)
+    if k.get("cap"):
+        cm = mat(k["cap"], .6)
+        blob([("b", (x, y + .05 * R, z + .62 * R), R * .86, (1.04, 1.06, .72))], cm, head)
+        box((x, y + 1.05 * R, z + .52 * R), (R * .95, R * .62, R * .1), cm, head, .012, (-.16, 0, 0))  # peak worn backwards
     if k.get("glasses"):
         frame = mat(k["glasses"], .25, metal=1)
         for s in (-1, 1):
-            line([(x + s * .36 * R + math.cos(a) * .29 * R, y - 1.1 * R, z + .02 * R + math.sin(a) * .29 * R)
-                  for a in [i * math.pi / 8 for i in range(17)]], .022 * R, frame, head)
-        line([(x - .08 * R, y - 1.1 * R, z + .08 * R), (x + .08 * R, y - 1.1 * R, z + .08 * R)], .02 * R, frame, head)
+            ring((x + s * .35 * R, y - 1.1 * R, z + .01 * R), .27 * R, .25 * R, .022 * R, frame, head)
+        line([(x - .09 * R, y - 1.1 * R, z + .07 * R), (x + .09 * R, y - 1.1 * R, z + .07 * R)], .02 * R, frame, head)
+    if k.get("shades"):  # pushed up on the head
+        dark = mat("#0d1016", .08, metal=.7)
+        for s in (-1, 1):
+            ball((x + s * .33 * R, y - .82 * R, z + .7 * R), .24 * R, dark, head, (1.15, .3, .7), (-.6, 0, 0))
+        line([(x - .6 * R, y - .78 * R, z + .72 * R), (x, y - .9 * R, z + .74 * R), (x + .6 * R, y - .78 * R, z + .72 * R)],
+             .03 * R, mat("#c98a2b", .25, metal=1), head)
+    if k.get("earbuds"):
+        for s in (-1, 1):
+            ball((x + s * 1.04 * R, y - .03 * R, z - .1 * R), .085 * R, white, head)
+            line([(x + s * 1.06 * R, y - .05 * R, z - .14 * R), (x + s * 1.02 * R, y - .16 * R, z - .42 * R)], .03 * R, white, head)
     if k.get("moustache"):
         m = mat(k["moustache"], .6)
         for s in (-1, 1):
-            line([(x, y - 1.08 * R, z - .3 * R), (x + s * .3 * R, y - 1.01 * R, z - .34 * R), (x + s * .52 * R, y - .88 * R, z - .2 * R)], .075 * R, m, head)
-    if k.get("belt"):
-        line([(math.cos(a) * .148 * W, math.sin(a) * .138 * W, hip + .1) for a in [i * math.pi / 8 for i in range(17)]], .022, mat("#6b4020", .6), root)
-        for s in (-1, 1):
-            blob([("b", (s * .09, -.14 * W, hip + .04), .045, (1, .7, 1.2))], mat("#8a5a2b", .7), root)
-        cone((.11, -.16, hip + .06), (.12, -.18, hip + .2), .012, .012, mat("#c9d1dc", .2, metal=1), root)
-    if k.get("vest"):
-        over = lambda z, rx, ry, cy: (z, rx + .017, ry + .017, cy)
-        lathe([over(waist - .02, .11 * W + belly * .06, .088 + belly * .07, front(.07)), over(mid, .128 * W + belly * .045, .098 + belly * .05, front(.05)),
-               over(neck - .15, .16 * W, .105, front(.01)), over(neck - .075, .17 * W, .095, 0), (neck - .02, .11 * W, .08, 0)],
-              mat(k["vest"], .7), root, gap=1.0)
-        for i in range(3):
-            z = waist + .02 + i * .085
-            ball((0, -(.104 + belly * .128 - abs(z - waist) * .12), z), .013, mat("#e8b923", .25, metal=1), root)
-    if k.get("shawl"):
-        lathe([(neck - .25, .25 * W, .15, 0), (neck - .15, .235 * W, .14, 0), (neck - .055, .19 * W, .11, 0), (neck + .005, .075, .065, 0)],
-              mat(k["shawl"], .85), root, gap=1.5, thick=.018)
-    if k.get("stick"):
-        cone((-.36, -.09, .0), (-.31, -.07, neck - .42), .018, .018, mat("#6b4020", .6), root)
+            line([(x, y - 1.07 * R, z - .31 * R), (x + s * .3 * R, y - 1.0 * R, z - .34 * R), (x + s * .52 * R, y - .87 * R, z - .21 * R)], .07 * R, m, head)
+    rig.update(root=root, torso=torso, head=head, arms=arms, base=Vector(pos), turn=turn, height=H, R=R, neck=neck,
+               smile=k.get("smile", 1.0))
     root.location = pos; root.rotation_euler = (0, 0, turn)
-    return root
+    return rig
+
+
+# arm poses: (raise out, raise forward, elbow out, elbow forward) in radians
+POSES = {"rest": (.14, .04, .02, .22), "wave": (2.0, .2, .85, .1), "point": (.55, 1.25, 0, .25), "hip": (.75, -.2, -1.5, .2),
+         "phone": (.12, .35, -.25, 1.75), "up": (2.45, .25, .35, .1), "think": (.1, .6, -.5, 2.0), "show": (.35, .45, .1, 1.15),
+         "hold": (.18, .5, -.35, 1.0)}
+
+
+def pose(rig, t, left="rest", right="rest", mouth=0.0, tilt=0.0, nod=0.0, look=0.0, brow=0.0, seed=0.0, lean=0.0):
+    """Set one instant of acting. left/right are the viewer's left and right; each is a name or four numbers."""
+    for s, p in ((-1, left), (1, right)):
+        o, f, eo, ef = POSES[p] if isinstance(p, str) else p
+        sway = math.sin(t * 1.9 + seed + s) * .035
+        a, b = rig["arms"][s]
+        a.rotation_euler = (-(f + sway), -s * (o + sway), 0)
+        wag = math.sin(t * 11) * .3 if p == "wave" else 0
+        b.rotation_euler = (-ef, -s * (eo + wag), 0)
+    rig["torso"].rotation_euler = (lean, math.sin(t * .9 + seed) * .012, 0)
+    rig["torso"].scale = (1, 1, 1 + math.sin(t * 2.4 + seed) * .004)
+    rig["head"].rotation_euler = (nod + math.sin(t * 2.1 + seed) * .025 + mouth * .05, tilt + math.sin(t * 1.3 + seed) * .035,
+                                  look + math.sin(t * .7 + seed * 2) * .05)
+    if "z" not in rig["brows"]:
+        rig["brows"]["z"] = rig["brows"].location.z
+    rig["brows"].location.z = rig["brows"]["z"] + (brow + mouth * .25) * rig["R"] * .14
+    talking = mouth > .08
+    rig["closed"].hide_render = talking
+    for o in rig["open"]:
+        o.hide_render = not talking
+    rig["mouth"].scale = (1 + .15 * mouth, 1, .35 + .95 * mouth)
+    blink = (t + seed * 1.37) % 3.4 < .13
+    for o in rig["lids"]:
+        o.hide_render = not blink
+    for o in rig["eyes"]:
+        o.hide_render = blink
+    rig["root"].location = (rig["base"].x, rig["base"].y, rig["base"].z + abs(math.sin(t * 1.6 + seed)) * .004)
 
 
 def goat(pos, turn=0.0):
@@ -283,46 +369,81 @@ def goat(pos, turn=0.0):
     cone((.27, -.22, .53), (.27, -.2, .44), .025, .004, white, head)
     cone((-.29, .02, .42), (-.35, .02, .52), .035, .008, white, root)
     line([(.25, -.25, .555), (.34, -.28, .52), (.39, -.27, .49)], .007, mat("#d9b96a", .8), head)  # the straw it is chewing
+    line([(.17, -.1, .56), (.24, -.17, .5), (.31, -.08, .55)], .022, mat("#22d3ee", .6), root)
     root.location = pos; root.rotation_euler = (0, 0, turn)
-    return root
+    return {"root": root, "head": head}
 
 
 CAST = {
-    "bittu": dict(name="BITTU", tag="जुगाड़ू INVENTOR", height=1.55, head=.205, skin="#c98a62", nose_skin="#c07d57", hair="#1d120c",
-                  style="tuft", shirt="#0f8b8d", legs="#31456b", shoe="#e4572e", kurta=True, belt=True, goggles=True, smile=1.2, open=True, wave=True),
-    "gudiya": dict(name="GUDIYA", tag="तेज़ नज़र", height=1.45, head=.2, skin="#d39a70", nose_skin="#c98a62", hair="#170d09",
-                   style="braids", shirt="#f2a20c", legs="#7b2d8e", shoe="#c0392b", skirt=True, eye=1.1, smile=1.1, brow_in=.07, lip="#b8434a"),
-    "seth": dict(name="SETH LALCHAND", tag="हिसाब पक्का", height=1.55, head=.2, width=1.18, belly=1, skin="#b97b55", nose_skin="#b06a48",
-                 hair="#3a3330", style="bald", shirt="#f1e9da", legs="#e8dfcc", shoe="#3b2418", vest="#7a1f2b", moustache="#2b211d",
-                 glasses="#d4a017", eye=.82, brow_in=-.1, thick=1.6, nose=1.35, smile=-.35),
-    "dadi": dict(name="DADI", tag="पुरानी कहानियाँ", height=1.3, head=.19, skin="#c08a66", hair="#d9d6d2", brow="#b9b5b0", style="bun",
-                 shirt="#6a4c93", legs="#6a4c93", shoe="#4a2e1f", skirt=True, shawl="#f3d9a4", glasses="#b0b7bf", stick=True, eye=.85, smile=1.0, brow_in=.05),
-    "chintu": dict(name="CHINTU", tag="MOTI का मालिक", height=1.05, head=.19, width=.78, skin="#c58660", hair="#241710", style="spiky",
-                   shirt="#e5383b", legs="#2d6a4f", shoe="#1d3557", eye=1.15, smile=1.4, open=True),
+    "bittu": dict(name="BITTU", height=1.66, head=.168, skin="#c98a62", nose_skin="#c07d57", hair="#160e0a", style="quiff",
+                  top="#0ea5a8", hoodie=True, legs="#23262d", shoe="#f97316", headphones="#15181f", watch=True, smile=1.2),
+    "gudiya": dict(name="GUDIYA", height=1.57, head=.166, width=.9, jaw=.9, skin="#d39a70", nose_skin="#c98a62", hair="#140b08",
+                   style="ponytail", top="#f4f2ee", jacket="#f5a300", legs="#3b5b8c", shoe="#e11d74", phone=True, eye=1.14, smile=1.0,
+                   brow_in=.07, lip="#b5424e", short_sleeves=False),
+    "seth": dict(name="SETH", height=1.64, head=.17, width=1.16, belly=1, skin="#b97b55", nose_skin="#b06a48", hair="#332c29",
+                 style="bald", top="#f4f2ee", jacket="#1e2a4a", legs="#1b2036", shoe="#5b341c", moustache="#231a15", shades=True,
+                 chain=True, watch=True, phone=True, phone_hand=-1, eye=.88, brow_in=-.1, thick=1.6, nose=1.35, smile=-.3),
+    "dadi": dict(name="DADI", height=1.45, head=.165, skin="#c08a66", hair="#e4e1dd", brow="#b9b5b0", style="bun", top="#7c3aed",
+                 hoodie=True, trim="#f3d9a4", legs="#37304f", shoe="#f4f2ee", glasses="#d4a017", earbuds=True, eye=.9, smile=1.0),
+    "chintu": dict(name="CHINTU", height=1.14, head=.16, width=.8, skin="#c58660", hair="#201510", style="curly", cap="#2563eb",
+                   top="#ef4444", legs="#2f4858", shorts=True, short_sleeves=True, shoe="#facc15", eye=1.18, smile=1.4),
 }
 
 
+def house(x, y, w, h, wall, trim):
+    box((x, y, h / 2), (w, 1.6, h), mat(wall, .85), None, .06)
+    box((x, y, h + .08), (w + .18, 1.76, .16), mat(trim, .8), None, .04)
+    box((x - w * .22, y - .81, .55), (.52, .06, 1.1), mat(trim, .6), None, .02)
+    for dx, zz in ((w * .22, .85), (-w * .22, h - .55), (w * .22, h - .55)):
+        if zz + .35 < h:
+            box((x + dx, y - .81, zz), (.55, .05, .5), mat(trim, .6), None, .03)
+            box((x + dx, y - .84, zz), (.45, .03, .4), mat("#8fd3ff", .08, glow=.25, metal=.4), None, .01)
+
+
+def sign(text, p, size, color, glow=1.5):
+    c = bpy.data.curves.new("sign", "FONT"); c.body = text; c.size = size; c.align_x = "CENTER"; c.align_y = "CENTER"
+    c.extrude = .012
+    o = bpy.data.objects.new("sign", c); bpy.context.scene.collection.objects.link(o)
+    o.location = p; o.rotation_euler = (math.pi / 2, 0, 0); c.materials.append(mat(color, .4, glow=glow))
+    return o
+
+
+def tree(x, y, leaf):
+    cone((x, y, 0), (x, y, 1.9), .18, .11, mat("#6b4a2e", .9))
+    blob([("b", (x + random.uniform(-.7, .7), y + random.uniform(-.4, .4), 2.35 + random.uniform(-.35, .75)), random.uniform(.5, .85)) for _ in range(7)],
+         mat(leaf, .9), voxel=.09, smooth=2)
+
+
 def village():
+    """A present-day small town: painted houses, a chai cafe, solar panels, poles and wires."""
     bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 0, 0))
-    add(bpy.context.object, mat("#c9a36b", .95))
+    add(bpy.context.object, mat("#cdae82", .95))
+    box((0, 1.9, .006), (40, 2.2, .01), mat("#4b4f57", .9), None, .002)
+    for i in range(-10, 11):
+        box((i * 1.6, 1.9, .013), (.7, .07, .004), mat("#f2e9c9", .7), None, .001)
     random.seed(7)
-    for x, z in ((-5.2, 6), (4.9, 7), (.6, 10)):  # mud huts with thatched roofs
-        cone((x, z, 0), (x, z, 1.7), 1.35, 1.35, mat("#e0b084", .9))
-        cone((x, z, 1.65), (x, z, 3.1), 1.85, .05, mat("#8a6a2c", .95))
-        ball((x, z - 1.31, .7), .42, mat("#4a2e1f", .8), scale=(1, .25, 1.6))
-    for x, y in ((-3.4, 8), (2.6, 8.5), (-8, 9), (8, 8), (-1.8, 13), (6, 13), (-6, 14)):
-        cone((x, y, 0), (x, y, 1.9), .2, .13, mat("#6b4a2e", .9))
-        blob([("b", (x + random.uniform(-.8, .8), y + random.uniform(-.5, .5), 2.4 + random.uniform(-.4, .8)), random.uniform(.55, .95)) for _ in range(7)],
-             mat(random.choice(["#3f7d3a", "#4f8f3f", "#2f6b3a"]), .9), voxel=.09, smooth=2)
-    for i in range(140):
-        x, y = random.uniform(-8, 8), random.uniform(-2.5, 5)
-        if abs(x) < 2.4 and -.8 < y < .8:
+    house(-4.6, 6.4, 2.6, 2.9, "#f08a5d", "#5b2a1e")
+    house(-1.4, 7.4, 2.4, 2.2, "#4ec5c1", "#14504e")
+    house(1.75, 7.0, 2.8, 2.5, "#f6c453", "#7a4b12")
+    house(5.1, 6.6, 2.5, 3.2, "#b28dff", "#3d2a70")
+    house(8.4, 7.4, 2.6, 2.3, "#ff8fab", "#7a2140")
+    house(-8.0, 7.2, 2.6, 2.4, "#9bd77e", "#2f5d22")
+    box((1.75, 6.12, 2.05), (1.9, .06, .45), mat("#1f2430", .5), None, .03)
+    sign("CHAI  &  WiFi", (1.75, 6.07, 2.05), .24, "#ffd166")
+    for i in range(3):
+        box((-1.9 + i * .52, 7.4, 2.52), (.46, .9, .04), mat("#16233f", .15, metal=.7), None, .005, (.45, 0, 0))
+    for x in (-2.9, 3.45):
+        cone((x, 4.2, 0), (x, 4.2, 3.5), .06, .045, mat("#7b7f87", .6, metal=.5))
+        box((x, 4.2, 3.4), (.6, .07, .07), mat("#7b7f87", .6, metal=.5))
+    for dz in (3.43, 3.3):
+        line([(-12, 4.2, dz), (-2.9, 4.2, dz), (.3, 4.2, dz - .28), (3.45, 4.2, dz), (12, 4.2, dz - .1)], .008, mat("#15161a", .5))
+    for x, y in ((-3.0, 9), (3.4, 9.5), (-6.4, 10), (6.8, 9.5), (0, 11), (-10, 9), (11, 9)):
+        tree(x, y, random.choice(["#3f7d3a", "#4f8f3f", "#2f6b3a"]))
+    for i in range(110):
+        x, y = random.uniform(-8, 8), random.uniform(-2.8, .55)
+        if abs(x) < 2.2 and -.7 < y:
             continue
-        if i % 3:
-            ball((x, y, .02), random.uniform(.02, .07), mat("#a9855a", .95), scale=(1.2, 1, .6))
-        else:
-            for _ in range(5):
-                cone((x, y, 0), (x + random.uniform(-.06, .06), y, random.uniform(.08, .18)), .012, .001, mat("#6a9a3a", .9))
+        ball((x, y, .012), random.uniform(.015, .045), mat("#a98f66", .95), scale=(1.2, 1, .55))
 
 
 def stage():
@@ -338,7 +459,7 @@ def stage():
     cam = bpy.data.cameras.new("cam"); camera = bpy.data.objects.new("cam", cam); scene.collection.objects.link(camera); scene.camera = camera
     village()
     scene.render.engine = "CYCLES"; scene.cycles.use_denoising = True
-    scene.cycles.samples = int(sys.argv[1]) if len(sys.argv) > 1 else 48
+    scene.cycles.samples = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 48
     scene.render.image_settings.file_format = "JPEG"; scene.render.image_settings.quality = 93
     scene.view_settings.view_transform = "Standard"
     return scene, camera
@@ -358,13 +479,15 @@ def shot(scene, camera, name, eye, look, lens, size, aperture=2.0):
 
 if __name__ == "__main__":
     scene, camera = stage()
-    spots = {"seth": -1.45, "dadi": -.74, "bittu": 0, "gudiya": .72, "chintu": 1.3}
+    spots = {"seth": -1.35, "dadi": -.7, "bittu": 0, "gudiya": .68, "chintu": 1.25}
+    stance = {"seth": ("phone", "hip"), "dadi": ("rest", "show"), "bittu": ("hip", "wave"), "gudiya": ("hip", "phone"), "chintu": ("up", "up")}
     for who, x in spots.items():
-        character(CAST[who], (x, abs(x) * .12, 0), -x * .09)
-    goat((1.8, -.05, 0), -.9)
-    shot(scene, camera, "lineup", (.12, -6.4, 1.15), (.12, 0, .82), 52, (1920, 1080), 2.4)
+        rig = character(CAST[who], (x, abs(x) * .12, 0), -x * .09)
+        pose(rig, .8, *stance[who], mouth=.6 if who in ("bittu", "chintu") else 0, seed=x * 3)
+    goat((1.75, -.05, 0), -.9)
+    shot(scene, camera, "lineup", (.12, -6.6, 1.15), (.12, 0, .86), 55, (1920, 1080), 2.4)
     for who, x in spots.items():
         k = CAST[who]
         z = k["height"] - k["head"] * 1.2
         y = abs(x) * .12
-        shot(scene, camera, who, (x - x * .09 * .8, y - 1.75, z + .03), (x, y, z - .07), 70, (720, 900), 1.4)
+        shot(scene, camera, who, (x - x * .09 * .8, y - 1.85, z + .02), (x, y, z - .13), 70, (720, 900), 1.4)
