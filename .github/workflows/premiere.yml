@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode: {description: "stills = test pictures only, preview = full video without upload, upload = full video, private", default: "stills"}
+      frames_run: {description: "Join the video from frames drawn by this earlier run", default: ""}
       publish_run: {description: "Upload the video saved by this earlier run, without rendering again", default: ""}
 concurrency:
   group: premiere
@@ -28,7 +29,7 @@ jobs:
           git checkout -q --orphan stills && git rm -rfq . && cp /tmp/s/*.jpg .
           git add -f *.jpg && git commit -qm "Premiere stills" && git push -qf origin stills
   voice:
-    if: inputs.mode != 'stills' && inputs.publish_run == ''
+    if: inputs.mode != 'stills' && inputs.publish_run == '' && inputs.frames_run == ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -62,6 +63,7 @@ jobs:
         with: {name: "premiere-frames-${{ matrix.part }}", path: out/frames, retention-days: 3}
   assemble:
     needs: render
+    if: always() && inputs.publish_run == '' && (needs.render.result == 'success' || inputs.frames_run != '')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,9 +72,9 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu >/dev/null
       - run: pip install -q google-api-python-client google-auth
       - uses: actions/download-artifact@v4
-        with: {name: premiere-voice, path: out/voice}
+        with: {name: premiere-voice, path: out/voice, run-id: "${{ inputs.frames_run || github.run_id }}", github-token: "${{ github.token }}"}
       - uses: actions/download-artifact@v4
-        with: {pattern: "premiere-frames-*", path: out/frames, merge-multiple: true}
+        with: {pattern: "premiere-frames-*", path: out/frames, merge-multiple: true, run-id: "${{ inputs.frames_run || github.run_id }}", github-token: "${{ github.token }}"}
       - run: python series/premiere.py assemble
         env:
           PREVIEW: ${{ inputs.mode != 'upload' }}

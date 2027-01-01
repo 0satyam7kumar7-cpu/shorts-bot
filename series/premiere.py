@@ -311,12 +311,12 @@ def assemble():
         else:
             spans.append([beat[5], b["start"], b["frames"] / FPS])
     for mood, start, secs in spans:
-        sound(str(ROOT / "music" / f"{mood}.mp3"), f"atrim=0:{secs:.2f},loudnorm=I=-29:TP=-3,afade=t=in:d=.25,"
-              f"afade=t=out:st={max(secs - .35, 0):.2f}:d=.35,adelay={int(start * 1000)}:all=1")
+        sound(str(ROOT / "music" / f"{mood}.mp3"), f"atrim=0:{secs:.2f},loudnorm=I=-29:TP=-3,afade=t=in:d=0.25,"
+              f"afade=t=out:st={max(secs - .35, 0):.2f}:d=0.35,adelay={int(start * 1000)}:all=1")
     boom = beats[0]["start"] + beats[0]["frames"] / FPS * .54
     sound("sine=frequency=52:duration=1.4", f"volume=2.2,afade=t=out:d=1.35,adelay={int(boom * 1000)}:all=1", True)
     for note, later in ((784, 0), (988, .12), (1319, .24)):  # a little chime under the title
-        sound(f"sine=frequency={note}:duration=1", f"volume=.18,afade=t=out:d=.9,adelay={int((beats[-1]['start'] + later) * 1000)}:all=1", True)
+        sound(f"sine=frequency={note}:duration=1", f"volume=.18,afade=t=out:d=0.9,adelay={int((beats[-1]['start'] + later) * 1000)}:all=1", True)
     graph = ";".join(chains) + f";{''.join(mix)}amix=inputs={len(mix)}:normalize=0,alimiter=limit=.95,atrim=0:{total:.2f}[a];" \
         f"[0:v]fps=24,ass={OUT / 'subs.ass'},format=yuv420p[v]"
     cmd = ["ffmpeg", "-y", "-v", "error", "-framerate", str(FPS), "-i", str(OUT / "frames" / "%05d.jpg")]
