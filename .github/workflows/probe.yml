@@ -11,21 +11,25 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           python3 - <<'PY'
-          import json, urllib.request, urllib.parse, re
-          UA={"User-Agent":"shorts-bot/1.0"}
-          get=lambda u: urllib.request.urlopen(urllib.request.Request(u,headers=UA),timeout=60).read()
-          out=[]
-          try:
-              pieces=json.loads(get("https://incompetech.com/music/royalty-free/pieces.json"))
-              print("incompetech pieces",len(pieces), list(pieces[0]))
-              for p in pieces:
-                  blob=" ".join(str(p.get(k,"")) for k in ("title","instruments","feel","genre","description")).lower()
-                  if re.search(r"sitar|tabla|india|bansuri|dhol|tanpura|shehnai",blob):
-                      out.append({k:p.get(k) for k in ("title","filename","feel","instruments","bpm","length")})
-          except Exception as e: print("incompetech",e)
-          for x in out: print(json.dumps(x))
-          try:
-              page=get("https://opengameart.org/node/140699").decode()
-              print("OGA",re.findall(r'https?://[^"\']+\.(?:mp3|ogg|wav|zip)',page)[:8], re.findall(r'license-name[^>]*>([^<]+)',page))
-          except Exception as e: print("oga",e)
+          import json, os, urllib.request, urllib.parse
+          get=lambda u: urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"shorts-bot/1.0"}),timeout=120).read()
+          pieces={p["title"]:p for p in json.loads(get("https://incompetech.com/music/royalty-free/pieces.json"))}
+          picks={"mystery":"Jalandhar","suspense":"Hidden Wonders","sad":"Dhaka","tense":"Psychedelic Crater","action":"Vadodora"}
+          moods={"happy":("uplifting","bright"),"comedy":("humorous",)}
+          for mood,words in moods.items():
+              found=[p for p in pieces.values() if all(w in str(p.get("feel","")).lower() for w in words) and "Percussion" in str(p.get("instruments",""))]
+              found.sort(key=lambda p:p.get("uploaded",""),reverse=True)
+              print(mood,[p["title"] for p in found[:6]])
+              if found: picks[mood]=found[0]["title"]
+          os.makedirs("series/music",exist_ok=True); lines=[]
+          for mood,title in picks.items():
+              p=pieces[title]
+              data=get("https://incompetech.com/music/royalty-free/mp3-royaltyfree/"+urllib.parse.quote(p["filename"]))
+              open(f"series/music/{mood}.mp3","wb").write(data)
+              print(mood,title,len(data),p.get("license"),p.get("credit"),p.get("feel"))
+              lines.append(f'{mood}.mp3: "{title}" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0, http://creativecommons.org/licenses/by/4.0/')
+          open("series/music/CREDITS.txt","w").write("\n".join(lines)+"\n")
           PY
+      - run: |
+          git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add series/music && git commit -qm "Add licensed music for the cartoon series (CC BY 4.0)" && git pull -q --rebase && git push -q || exit 1
