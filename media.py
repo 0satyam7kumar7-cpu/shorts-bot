@@ -15,7 +15,7 @@ def dramatic_voice(scenes, tmp, lang, cast=None):
         voices = {k: v[0] for k, v in cast.items() if k in present}
         styles = {k: v[1] for k, v in cast.items()}
     parts = [{"text": s["say"] + " <long pause>",
-              "speech_metadata": {"speaker": s.get("who", "host"), "style": styles.get(s.get("who"), styles["host"]) + (", " + s["mood"] if s.get("mood") else "")}}
+              "speech_metadata": {"speaker": s.get("who", "host"), "style": styles.get(s.get("who", "host"), "") + (", " + s["mood"] if s.get("mood") else "")}}
              for s in scenes]
     speakers = [{"speaker": k, "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": v}}} for k, v in voices.items()]
     if len({s.get("who", "host") for s in scenes}) == 1:  # one narrator
