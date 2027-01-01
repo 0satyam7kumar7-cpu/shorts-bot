@@ -84,6 +84,26 @@ def blob(shapes, m, parent=None, voxel=.014, smooth=6):
     return o
 
 
+def lathe(rings, m, parent=None, gap=0.0, thick=.012, seg=64):
+    """A clean garment shape: rings are (height, half width, half depth, forward offset); gap opens the front."""
+    verts, faces = [], []
+    full = gap <= 0
+    steps = seg if full else seg + 1
+    for z, rx, ry, cy in rings:
+        for i in range(steps):
+            a = -math.pi / 2 + gap / 2 + (2 * math.pi - gap) * i / seg
+            verts.append((math.cos(a) * rx, cy + math.sin(a) * ry, z))
+    for r in range(len(rings) - 1):
+        for i in range(steps if full else steps - 1):
+            a, b = r * steps + i, r * steps + (i + 1) % steps
+            faces.append((a, b, b + steps, a + steps))
+    mesh = bpy.data.meshes.new("lathe"); mesh.from_pydata(verts, [], faces); mesh.update()
+    o = bpy.data.objects.new("lathe", mesh); bpy.context.scene.collection.objects.link(o)
+    so = o.modifiers.new("t", "SOLIDIFY"); so.thickness = thick; so.offset = 0
+    sd = o.modifiers.new("d", "SUBSURF"); sd.levels = 1; sd.render_levels = 2
+    return add(o, m, parent)
+
+
 def line(points, r, m, parent=None):
     c = bpy.data.curves.new("line", "CURVE"); c.dimensions = "3D"; c.bevel_depth = r; c.use_fill_caps = True
     sp = c.splines.new("BEZIER"); sp.bezier_points.add(len(points) - 1)
@@ -137,19 +157,27 @@ def character(k, pos, turn=0.0):
         x = s * .085 * W
         blob([("l", (x, 0, hip + .05), (x * 1.05, 0, hip * .52), .075 * W, .058), ("l", (x * 1.05, 0, hip * .52), (x * 1.1, 0, .1), .058, .045)], legs, root)
         blob([("b", (x * 1.15, -.035, .055), .07, (1, 1.6, .8)), ("b", (x * 1.15, -.105, .045), .055, (1.05, 1.1, .75))], shoe, root)
-    # body
+    # body: a fitted shirt with rounded shoulders
     belly = k.get("belly", 0)
-    torso = [("l", (0, 0, hip + .06), (0, 0, neck - .09), .125 * W, .14 * W), ("b", (0, 0, neck - .1), .13, (1.25 * W, .85, .75)),
-             ("b", (0, -.02 - belly * .06, hip + .18), .12 * W + belly * .09, (1.05, .95, 1))]
+    waist = hip + .12
+    mid = (waist + neck - .09) / 2
+    front = lambda b: -belly * b
+    lathe([(hip - .02, .118 * W, .092, front(.02)), (waist, .11 * W + belly * .06, .088 + belly * .07, front(.07)),
+           (mid, .128 * W + belly * .045, .098 + belly * .05, front(.05)), (neck - .15, .16 * W, .105, front(.01)),
+           (neck - .085, .175 * W, .095, 0), (neck - .035, .13 * W, .08, 0), (neck - .005, .06, .05, 0), (neck + .004, .03, .03, 0)], shirt, root)
     if k.get("kurta"):
-        torso.append(("l", (0, 0, hip + .16), (0, 0, hip - .13), .13 * W, .165 * W))
+        lathe([(hip - .2, .158 * W, .128, 0), (hip - .02, .135 * W, .108, 0), (waist + .01, .114 * W, .093, 0)], shirt, root)
+        lathe([(hip - .212, .162 * W, .131, 0), (hip - .185, .159 * W, .129, 0)], mat("#f2c14e", .6), root)
+        line([(0, -.103, neck - .03), (0, -.113, neck - .19)], .007, mat("#f2c14e", .6), root)
     if k.get("skirt"):
-        torso.append(("l", (0, 0, hip + .1), (0, 0, .2), .13 * W, .21 * W))
-    blob(torso, shirt, root)
+        lathe([(.13, .24 * W, .19, 0), (hip * .5, .19 * W, .15, 0), (hip, .14 * W, .112, 0), (waist + .02, .113 * W, .092, 0)], shirt, root)
+        lathe([(.118, .247 * W, .196, 0), (.175, .235 * W, .186, 0)], mat("#f2c14e" if k["shirt"] != "#f2a20c" else "#7b2d8e", .6), root)
+    else:
+        blob([("b", (0, 0, hip - .01), .105 * W, (1.08, .82, .75))], legs, root)
     blob([("l", (0, 0, neck - .08), (0, 0, neck + .06), .052, .05)], skin, root)
     # arms and hands
     for s in (-1, 1):
-        sh = Vector((s * .165 * W, 0, neck - .11))
+        sh = Vector((s * .148 * W, 0, neck - .085))
         pose = k.get("arms", ((.27, -.02, -.21), (.31, -.06, -.44)))[0 if s < 0 else 0]
         el = Vector((s * pose[0] * W, pose[1], neck + pose[2]))
         low = k.get("arms", ((.27, -.02, -.21), (.31, -.06, -.44)))[1]
@@ -157,7 +185,7 @@ def character(k, pos, turn=0.0):
         if s == 1 and k.get("wave"):
             el, wr = Vector((.33 * W, -.04, neck - .14)), Vector((.41 * W, -.1, neck + .12))
         arm = empty(sh, root)
-        blob([("l", sh, el, .062 * W, .048), ("l", el, el.lerp(wr, .45), .049, .042)], shirt, arm)
+        blob([("l", sh, el, .056 * W, .044), ("l", el, el.lerp(wr, .45), .049, .042)], shirt, arm)
         blob([("l", el.lerp(wr, .45), wr, .035, .03)], skin, arm)
         d = (wr - el).normalized()
         palm = wr + d * .045
@@ -186,7 +214,7 @@ def character(k, pos, turn=0.0):
         for s in (-1, 1):
             for i in range(5):
                 hair.append(P(s * (.98 + i * .03), .1 - i * .06, -.3 - i * .34, .25 - i * .022))
-            ball((x + s * 1.1 * R, y - .19 * R, z - 1.98 * R), .17 * R, mat("#e8342f", .5), head, (1, 1, .7))
+            ball((x + s * 1.1 * R, y - .19 * R, z - 1.84 * R), .17 * R, mat("#e8342f", .5), head, (1, 1, .7))
     if style == "bun":
         hair += [P(0, .85, .55, .52), P(-.55, -.5, .6, .32), P(.55, -.5, .6, .32)]
     if style == "bald":
@@ -219,13 +247,16 @@ def character(k, pos, turn=0.0):
             blob([("b", (s * .09, -.14 * W, hip + .04), .045, (1, .7, 1.2))], mat("#8a5a2b", .7), root)
         cone((.11, -.16, hip + .06), (.12, -.18, hip + .2), .012, .012, mat("#c9d1dc", .2, metal=1), root)
     if k.get("vest"):
-        for s in (-1, 1):
-            blob([("l", (s * .11 * W, -.105 - belly * .1, neck - .13), (s * .12 * W, -.12 - belly * .13, hip + .13), .055, .06)], mat(k["vest"], .7), root)
+        over = lambda z, rx, ry, cy: (z, rx + .017, ry + .017, cy)
+        lathe([over(waist - .02, .11 * W + belly * .06, .088 + belly * .07, front(.07)), over(mid, .128 * W + belly * .045, .098 + belly * .05, front(.05)),
+               over(neck - .15, .16 * W, .105, front(.01)), over(neck - .075, .17 * W, .095, 0), (neck - .02, .11 * W, .08, 0)],
+              mat(k["vest"], .7), root, gap=1.0)
         for i in range(3):
-            ball((0, -.2 - belly * .12, hip + .17 + i * .08), .014, mat("#e8b923", .25, metal=1), root)
+            z = waist + .02 + i * .085
+            ball((0, -(.104 + belly * .128 - abs(z - waist) * .12), z), .013, mat("#e8b923", .25, metal=1), root)
     if k.get("shawl"):
-        blob([("l", (-.17, -.03, neck - .06), (.02, -.15, neck - .3), .045, .055), ("l", (.17, -.03, neck - .06), (.02, -.15, neck - .3), .045, .055),
-              ("l", (-.17, .04, neck - .06), (.17, .04, neck - .06), .06, .06)], mat(k["shawl"], .85), root)
+        lathe([(neck - .25, .25 * W, .15, 0), (neck - .15, .235 * W, .14, 0), (neck - .055, .19 * W, .11, 0), (neck + .005, .075, .065, 0)],
+              mat(k["shawl"], .85), root, gap=1.5, thick=.018)
     if k.get("stick"):
         cone((-.36, -.09, .0), (-.31, -.07, neck - .42), .018, .018, mat("#6b4020", .6), root)
     root.location = pos; root.rotation_euler = (0, 0, turn)
@@ -327,11 +358,11 @@ def shot(scene, camera, name, eye, look, lens, size, aperture=2.0):
 
 if __name__ == "__main__":
     scene, camera = stage()
-    spots = {"seth": -1.5, "dadi": -.75, "bittu": 0, "gudiya": .72, "chintu": 1.32}
+    spots = {"seth": -1.45, "dadi": -.74, "bittu": 0, "gudiya": .72, "chintu": 1.3}
     for who, x in spots.items():
         character(CAST[who], (x, abs(x) * .12, 0), -x * .09)
-    goat((1.88, -.05, 0), -.9)
-    shot(scene, camera, "lineup", (.15, -6.3, 1.15), (.15, 0, .82), 58, (1920, 1080), 2.4)
+    goat((1.8, -.05, 0), -.9)
+    shot(scene, camera, "lineup", (.12, -6.4, 1.15), (.12, 0, .82), 52, (1920, 1080), 2.4)
     for who, x in spots.items():
         k = CAST[who]
         z = k["height"] - k["head"] * 1.2
