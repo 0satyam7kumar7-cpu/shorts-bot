@@ -1,0 +1,7 @@
+mystery.mp3: "Jalandhar" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0, http://creativecommons.org/licenses/by/4.0/
+suspense.mp3: "Hidden Wonders" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0, http://creativecommons.org/licenses/by/4.0/
+sad.mp3: "Dhaka" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0, http://creativecommons.org/licenses/by/4.0/
+tense.mp3: "Psychedelic Crater" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0, http://creativecommons.org/licenses/by/4.0/
+action.mp3: "Vadodora" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0, http://creativecommons.org/licenses/by/4.0/
+happy.mp3: "Nowhere Land" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0, http://creativecommons.org/licenses/by/4.0/
+comedy.mp3: "Sergio's Magic Dustbin" Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0, http://creativecommons.org/licenses/by/4.0/
