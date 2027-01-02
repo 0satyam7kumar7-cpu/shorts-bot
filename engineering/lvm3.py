@@ -59,6 +59,10 @@ class Rocket:
         self.sets = {"studio": self.group(self.make_studio), "pad": self.group(self.make_pad),
                      "space": self.group(self.make_space), "clouds": self.group(self.make_clouds)}
         self.smoke = self.group(self.make_smoke)
+        self.spray = self.group(self.make_spray)
+        self.fog = self.group(self.make_fog)
+        self.sky = self.load_sky()
+        self.clearcoat()
         self.air = self.group(self.make_air)
 
     # ---------- building ----------
@@ -240,7 +244,8 @@ class Rocket:
 
     def make_pad(self):
         c = self.c
-        c.box((0, 30, -.75), (200, 100, .1), c.mat("#8f8a76", .95), None, .01)
+        c.box((0, 30, -.75), (200, 100, .1), self.wet_concrete(), None, .01)
+        self.rough_ground()
         c.box((0, 110, -.68), (200, 70, .05), c.mat("#2d6f99", .1, metal=.3), None, .01)
         c.box((0, 0, -.45), (4.2, 3.0, .5), c.mat("#70757c", .8), None, .08)
         steel = c.mat("#b9492f", .5, metal=.5)
@@ -326,6 +331,96 @@ class Rocket:
             o = first.copy(); self.scene.collection.objects.link(o); self.puffs.append(o)
         self.puff_seed = [(random.uniform(0, 2 * math.pi), random.random(), random.uniform(.6, 1.35)) for _ in self.puffs]
 
+    def clearcoat(self):
+        """A glossy lacquer over every painted part of the rocket."""
+        for color in ("#f2f0ea", "#eeebe4", "#f4f2ec", "#f7f5ef", "#c8402f", "#2b2f37", "#c9a227"):
+            for m in self.bpy.data.materials:
+                if m.name.startswith(color):
+                    b = m.node_tree.nodes["Principled BSDF"]
+                    b.inputs["Coat Weight"].default_value = 1.0
+                    b.inputs["Coat Roughness"].default_value = .04
+
+    def load_sky(self):
+        """The evening sky photograph (HDRI, CC0) that lights the lift-off; None keeps the plain sky."""
+        f = ROOT / "hdri" / "evening.hdr"
+        if not f.exists():
+            print("no HDRI sky file; using the plain sky", flush=True)
+            return None
+        t = self.scene.world.node_tree
+        env = t.nodes.new("ShaderNodeTexEnvironment"); env.image = self.bpy.data.images.load(str(f))
+        turn = t.nodes.new("ShaderNodeMapping"); coord = t.nodes.new("ShaderNodeTexCoord")
+        turn.inputs["Rotation"].default_value = (0, 0, math.radians(100))
+        t.links.new(coord.outputs["Generated"], turn.inputs["Vector"])
+        t.links.new(turn.outputs["Vector"], env.inputs["Vector"])
+        print("HDRI sky loaded", flush=True)
+        return env.outputs["Color"]
+
+    def wet_concrete(self):
+        """Rough dry concrete broken by smooth dark puddles, which mirror the rocket and its flames."""
+        m = self.bpy.data.materials.new("wet"); m.use_nodes = True
+        t = m.node_tree; b = t.nodes["Principled BSDF"]
+        coord = t.nodes.new("ShaderNodeTexCoord")
+
+        def noise(scale, detail):
+            n = t.nodes.new("ShaderNodeTexNoise")
+            n.inputs["Scale"].default_value = scale; n.inputs["Detail"].default_value = detail
+            t.links.new(coord.outputs["Object"], n.inputs["Vector"])
+            return n.outputs["Fac"]
+
+        def ramp(source, stops):
+            r = t.nodes.new("ShaderNodeValToRGB")
+            for e, (pos, col) in zip(r.color_ramp.elements, stops):
+                e.position = pos; e.color = col
+            t.links.new(source, r.inputs["Fac"])
+            return r.outputs["Color"]
+
+        patches = noise(.22, 5)
+        t.links.new(ramp(patches, [(.46, (.03, .03, .03, 1)), (.56, (.85, .85, .85, 1))]), b.inputs["Roughness"])
+        t.links.new(ramp(patches, [(.46, (.045, .048, .055, 1)), (.56, (.24, .22, .19, 1))]), b.inputs["Base Color"])
+        bump = t.nodes.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = .25
+        t.links.new(noise(6, 8), bump.inputs["Height"]); t.links.new(bump.outputs["Normal"], b.inputs["Normal"])
+        return m
+
+    def rough_ground(self):
+        """Stony ground around the pad, pushed into real bumps with a displacement map."""
+        bpy, c = self.bpy, self.c
+        stones = bpy.data.textures.new("stones", "VORONOI"); stones.noise_scale = 1.1
+        for x in (-19, 19):
+            bpy.ops.mesh.primitive_grid_add(x_subdivisions=220, y_subdivisions=400, size=1, location=(x, 26, -.72))
+            o = bpy.context.object; o.scale = (26, 70, 1)
+            bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+            push = o.modifiers.new("displace", "DISPLACE"); push.texture = stones; push.strength = .42
+            push.mid_level = .6; push.texture_coords = "GLOBAL"
+            c.add(o, c.mat("#6f6453", .97))
+
+    def make_spray(self):
+        """Sparks thrown out by the engines and water kicked up from the wet pad."""
+        c = self.c
+        spark = c.ball((0, 0, 0), .022, c.mat("#ffb347", .4, glow=22))
+        drop = c.ball((0, 0, 0), .02, c.mat("#cfe6ff", .05, glow=.6))
+        self.sparks, self.drops = [spark], [drop]
+        for first, items, n in ((spark, self.sparks, 220), (drop, self.drops, 320)):
+            for _ in range(n - 1):
+                o = first.copy(); self.scene.collection.objects.link(o); items.append(o)
+        self.spray_seed = [(random.uniform(0, 2 * math.pi), random.random(), random.random()) for _ in range(320)]
+
+    def make_fog(self):
+        """Evening mist round the pad, with two floodlights whose beams show in it."""
+        bpy = self.bpy
+        m = bpy.data.materials.new("mist"); m.use_nodes = True
+        t = m.node_tree; t.nodes.clear()
+        vol = t.nodes.new("ShaderNodeVolumeScatter")
+        vol.inputs["Density"].default_value = .016; vol.inputs["Anisotropy"].default_value = .45
+        t.links.new(vol.outputs[0], t.nodes.new("ShaderNodeOutputMaterial").inputs["Volume"])
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 4))
+        box = bpy.context.object; box.scale = (30, 24, 11); box.data.materials.append(m)
+        for x in (-6.5, 6.5):
+            lamp = bpy.data.lights.new("flood", "SPOT"); lamp.energy = 2600; lamp.color = (1, .82, .55)
+            lamp.spot_size = math.radians(24); lamp.spot_blend = .4; lamp.shadow_soft_size = .15
+            o = bpy.data.objects.new("flood", lamp); self.scene.collection.objects.link(o)
+            o.location = (x, -2.5, -.3)
+            o.rotation_euler = (self.c.Vector((0, 0, 5.5)) - o.location).to_track_quat("-Z", "Y").to_euler()
+
     def make_air(self):
         c = self.c
         first = c.ball((0, 0, 0), .035, c.mat("#7fe3ff", .4, glow=2.5))
@@ -367,6 +462,10 @@ class Rocket:
         for group in self.sets.values():
             self.show(group, False)
         self.show(self.smoke, False); self.show(self.air, False)
+        self.show(self.spray, False); self.show(self.fog, False)
+        tree = self.scene.world.node_tree
+        for link in list(tree.nodes["Background"].inputs["Color"].links):
+            tree.links.remove(link)
         for b in boost:
             b["root"].location = (0, 0, 0); b["root"].rotation_euler = (0, 0, 0)
         core["root"].location = (0, 0, 0); core["root"].rotation_euler = (0, 0, 0)
@@ -430,8 +529,12 @@ class Rocket:
             labels = [("SOLID FUEL", (-.76, -.3, 2.6), (220, 1420)), ("LIQUID FUEL", (0, -.4, 1.4), (760, 1560)),
                       ("SUPER-COLD FUEL", (0, -.4, 6.4), (800, 560))]
         elif shot == 2:  # lift-off on the two boosters
-            self.environment("#86c4f2", .85, 3.4, "#ffe9c4", 1.3, "#bcd6ff")
-            self.show(self.sets["pad"], True); self.show(self.smoke, True)
+            self.environment("#e79a63", .7, 2.6, "#ffb36b", 1.0, "#7f9cff")
+            bg = self.scene.world.node_tree.nodes["Background"]
+            if self.sky:
+                self.scene.world.node_tree.links.new(self.sky, bg.inputs["Color"])
+                bg.inputs["Strength"].default_value = .9
+            self.show(self.sets["pad"], True); self.show(self.smoke, True); self.show(self.fog, True)
             fire = smooth((f - .12) / .08)
             up = max(0, f - .3) ** 2 * 11
             for b in boost:
@@ -450,6 +553,19 @@ class Rocket:
                 o.rotation_euler = (a * 3, r * 9 + age, a)
             if not fire:
                 self.show(self.smoke, False)
+            thrust = fire * (.45 + .55 * smooth((f - .25) / .5))  # more spray as it gathers speed
+            self.show(self.spray, fire > 0)
+            for i, (o, (a, r, q)) in enumerate(zip(self.sparks, self.spray_seed)):
+                age = (secs * (1.1 + q) + r) % 1
+                far = .25 + age * (.8 + 2.6 * q)
+                o.location = (math.copysign(.76, math.cos(a)) + math.cos(a) * far * .6, math.sin(a) * far * .6,
+                              max(up + .1 - age * (2.2 + q), -.3) + age * age * .9)
+                o.scale = ((1 - age) * 1.4,) * 3; o.hide_render = fire == 0 or i / len(self.sparks) > thrust
+            for i, (o, (a, r, q)) in enumerate(zip(self.drops, self.spray_seed)):
+                age = (secs * (.7 + .5 * q) + r) % 1
+                far = 1.2 + age * (2 + 5 * q) * (.4 + thrust)
+                o.location = (math.cos(a) * far, math.sin(a) * far * .6, -.6 + 4 * age * (1 - age) * (.6 + 1.8 * r) * thrust)
+                o.scale = (1.3 - age, 1.3 - age, 1.8 - age); o.hide_render = fire == 0 or i / len(self.drops) > thrust
             eye = (4.5 - s * 1.5, -21, 1.6 + up * .35); look = (0, 0, 4.2 + up * .75); lens = 48
             hud = (f"T+{max(0, int((f - .14) * secs / max(f, .001)))} s", "ALTITUDE 0 km" if up < .1 else "LIFT-OFF")
             if f > .4:
@@ -587,7 +703,12 @@ class Rocket:
         a.location = eye
         d = V(look) - V(eye)
         a.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
-        a.data.lens = lens; a.data.dof.use_dof = False
+        a.data.lens = lens
+        close = shot in (5, 7, 9)
+        a.data.dof.use_dof = close
+        if close:  # the subject stays sharp, what is behind goes soft
+            a.data.dof.focus_distance = d.length - .4
+            a.data.dof.aperture_fstop = .55
         bpy.context.view_layer.update()
         from bpy_extras.object_utils import world_to_camera_view
         marks = []
@@ -692,29 +813,70 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def sounds(timeline, total, path, rate=24000):
-    """Engine hum, the knock of a separation and a closing chime, all from plain tones (no hiss)."""
-    out = [0.0] * int(total * rate + rate)
+    """The rocket's own sounds: ignition boom, upthrust rumble, rushing air, separations and a closing chime."""
+    import numpy as np
+    out = np.zeros(int(total * rate) + rate)
+    rng = np.random.default_rng(7)
 
-    def tone(at, secs, freqs, level, decay=0.0, shake=0.0, fade=.01):
-        base = int(at * rate)
-        for i in range(int(secs * rate)):
-            if base + i >= len(out):
-                break
-            x = i / rate
-            v = sum(math.sin(2 * math.pi * f * x) for f in freqs) / len(freqs)
-            env = min(1, x / fade, (secs - x) / fade) * math.exp(-decay * x) * (1 + shake * math.sin(2 * math.pi * 11 * x))
-            out[base + i] += v * env * level
+    def add(at, sound, level):
+        i = int(at * rate)
+        sound = sound[:len(out) - i]
+        out[i:i + len(sound)] += sound * level
+
+    def clock(secs):
+        return np.arange(int(secs * rate)) / rate
+
+    def deep(secs, top):  # noise with everything above `top` Hz removed, so it never hisses
+        n = int(secs * rate)
+        spectrum = np.fft.rfft(rng.standard_normal(n))
+        f = np.fft.rfftfreq(n, 1 / rate)
+        spectrum *= np.clip((top - f) / (top * .5), 0, 1) * np.clip((f - 25) / 20, 0, 1)
+        x = np.fft.irfft(spectrum, n)
+        return x / (np.abs(x).max() or 1)
+
+    def fade(x, up, down):
+        t = np.arange(len(x)) / rate
+        return x * np.clip(np.minimum(t / up, (len(x) / rate - t) / down), 0, 1)
 
     at = lambda s, f: timeline[s]["start"] + timeline[s]["frames"] / FPS * f
-    span = lambda s, f0, f1, level: tone(at(s, f0), at(s, f1) - at(s, f0), (41, 52, 67), level, shake=.35, fade=.3)
-    span(2, .12, 1, .5); span(3, 0, 1, .36); span(4, 0, .5, .3); span(5, 0, .5, .22); span(6, .55, 1, .2)
-    span(7, 0, 1, .18); span(8, 0, .7, .2)
+    gap = lambda s, f0, f1: at(s, f1) - at(s, f0)
+
+    def thrust(s, f0, f1, level, swell=.4):
+        secs = gap(s, f0, f1)
+        t = clock(secs)
+        x = deep(secs, 260)[:len(t)] * .8 + np.sin(2 * np.pi * 46 * t[:]) * .25
+        add(at(s, f0), fade(x * (1 + .25 * np.sin(2 * np.pi * 13 * t)), swell, .35), level)
+
+    def boom(s, f, level):
+        t = clock(1.8)
+        low = np.sin(2 * np.pi * (72 * t - 13 * t * t)) * np.exp(-t * 2.2)
+        add(at(s, f), low + deep(1.8, 420) * np.exp(-t * 5) * .8, level)
+
+    def rush(s, f0, f1, level):  # air tearing past, in swelling gusts
+        secs = gap(s, f0, f1)
+        t = clock(secs)
+        x = deep(secs, 900)[:len(t)] * (.55 + .45 * np.sin(2 * np.pi * .8 * t) ** 2)
+        add(at(s, f0), fade(x, .8, .6), level)
+
+    def knock(s, f):
+        t = clock(.9)
+        add(at(s, f), (np.sin(2 * np.pi * 74 * t) + np.sin(2 * np.pi * 111 * t)) * .5 * np.exp(-t * 6), .7)
+        add(at(s, f), np.sin(2 * np.pi * 930 * t) * np.exp(-t * 16), .14)
+        w = clock(.7)
+        add(at(s, f), deep(.7, 1400)[:len(w)] * np.sin(np.pi * w / .7) ** 2, .16)
+
+    thrust(0, 0, .06, .5, .02)
+    boom(2, .12, .85); thrust(2, .12, 1, .7, 1.0); rush(2, .4, 1, .16)
+    thrust(3, 0, 1, .42); rush(3, 0, 1, .2); boom(3, .45, .7)
+    thrust(4, 0, .5, .36); rush(4, 0, .5, .12)
+    thrust(5, 0, .6, .2); thrust(6, .55, 1, .24); boom(6, .62, .4)
+    thrust(7, 0, 1, .18); thrust(8, 0, .7, .24)
     for s, f in ((0, .04), (0, .22), (4, .5), (5, .52), (6, .38), (9, .14)):
-        tone(at(s, f), .9, (74, 111, 187), .8, decay=6)
-        tone(at(s, f), .35, (930, 1410), .22, decay=14)
+        knock(s, f)
     for i, note in enumerate((784, 988, 1319)):
-        tone(at(9, .62) + i * .12, 1.0, (note,), .2, decay=3)
-    data = array("h", (int(max(-1, min(1, v)) * 30000) for v in out))
+        t = clock(1.0)
+        add(at(9, .62) + i * .12, np.sin(2 * np.pi * note * t) * np.exp(-t * 3) * np.minimum(t / .01, 1), .2)
+    data = (np.clip(out, -1, 1) * 30000).astype(np.int16)
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(data.tobytes())
 
@@ -739,10 +901,14 @@ def assemble():
         parts += ["-i", str(part)]
     subprocess.run(["ffmpeg", "-y", "-v", "error", *parts, "-filter_complex", f"concat=n={len(lengths)}:v=0:a=1",
                     str(OUT / "voice.wav")], check=True)
-    media.soundtrack(OUT / "voice.wav", lengths, OUT / "mix.wav", [{"env": "none"} for _ in lengths], "story")
-    graph = ("[1:a]aresample=48000[m];[2:a]aresample=48000,volume=0.75[x];"
+    media.soundtrack(OUT / "voice.wav", lengths, OUT / "mix.wav", [{"env": "none"} for _ in lengths], "countdown")  # the rising loop
+    span = lambda i: f"enable='between(t,{timeline[i]['start']:.3f},{timeline[i]['start'] + lengths[i] - .001:.3f})'"
+    warm = f"colorbalance=rs=.07:rm=.08:bm=-.09:rh=.06:bh=-.07:{span(2)}"
+    cold = ",".join(f"colorbalance=rs=-.04:bs=.09:bm=.04:rh=.02:{span(i)}" for i in (0, 1, 4, 5, 6, 7, 8, 9))
+    look = f"{warm},{cold},eq=contrast=1.08:saturation=1.1,vignette=PI/6"
+    graph = ("[1:a]aresample=48000[m];[2:a]aresample=48000,volume=0.9[x];"
              f"[m][x]amix=inputs=2:normalize=0,alimiter=limit=0.95,atrim=0:{total:.3f},aformat=channel_layouts=stereo[a];"
-             f"[0:v]ass={OUT / 'labels.ass'},format=yuv420p[v]")
+             f"[0:v]{look},ass={OUT / 'labels.ass'},format=yuv420p[v]")
     cmd = ["ffmpeg", "-y", "-v", "error", "-framerate", str(FPS), "-i", str(OUT / "frames" / "%05d.jpg")]
     cmd += ["-i", str(OUT / "mix.wav"), "-i", str(OUT / "sfx.wav")]
     subprocess.run(cmd + ["-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "17",
