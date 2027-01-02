@@ -502,8 +502,8 @@ class Rocket:
                 labels = [("AIR · ALMOST GONE", (1.4, -.5, 8.2), (780, 520))]
             elif f > when + .12:
                 h = self.fairing[0]["root"]  # follow the half as it swings
-                    on_half = h.location + h.rotation_euler.to_matrix() @ V((-.42, -.25, .75))
-                    labels = [("PAYLOAD FAIRING", on_half, (270, 1500)),
+                on_half = h.location + h.rotation_euler.to_matrix() @ V((-.42, -.25, .75))
+                labels = [("PAYLOAD FAIRING", on_half, (270, 1500)),
                           ("SATELLITE", (0, -.25, 7.6), (800, 1420))]
         elif shot == 6:  # the core stage leaves
             space()
