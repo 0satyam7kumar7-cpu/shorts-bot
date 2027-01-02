@@ -669,7 +669,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     add = lambda a, b, layer, style, text: rows.append(f"Dialogue: {layer},{clock(a)},{clock(b)},{style},,0,0,0,,{text}")
     for (top, bottom), e in zip(HEADS, timeline):
         a, b = e["start"], e["start"] + e["frames"] / FPS
-        add(a, min(a + 2.6, b), 2, "Head", rf"{{\pos(540,215)\fad(80,150)\t(0,180,\fscx108\fscy108)}}{top}\N"
+        add(a, min(a + 2.6, b), 2, "Head", rf"{{\pos(540,168)\fad(80,150)\t(0,180,\fscx108\fscy108)}}{top}\N"
                                            rf"{{\1c&H00FFE14F&\fs{min(104, 1500 // len(bottom))}}}{bottom}")
     files = sorted((OUT / "frames").glob("*.json"))
     for n, path in enumerate(files):
