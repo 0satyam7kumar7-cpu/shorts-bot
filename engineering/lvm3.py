@@ -349,7 +349,12 @@ class Rocket:
         t = self.scene.world.node_tree
         env = t.nodes.new("ShaderNodeTexEnvironment"); env.image = self.bpy.data.images.load(str(f))
         turn = t.nodes.new("ShaderNodeMapping"); coord = t.nodes.new("ShaderNodeTexCoord")
-        turn.inputs["Rotation"].default_value = (0, 0, math.radians(100))
+        import numpy as np  # find the sun in the picture and stand it low behind the rocket
+        w, h = env.image.size
+        px = np.empty(w * h * 4, np.float32); env.image.pixels.foreach_get(px)
+        bright = px.reshape(h, w, 4)[..., :3].sum(2)
+        column = np.unravel_index(bright.argmax(), bright.shape)[1]
+        turn.inputs["Rotation"].default_value = (0, 0, (.5 - column / w) * 2 * math.pi - math.radians(99))
         t.links.new(coord.outputs["Generated"], turn.inputs["Vector"])
         t.links.new(turn.outputs["Vector"], env.inputs["Vector"])
         print("HDRI sky loaded", flush=True)
@@ -410,12 +415,12 @@ class Rocket:
         m = bpy.data.materials.new("mist"); m.use_nodes = True
         t = m.node_tree; t.nodes.clear()
         vol = t.nodes.new("ShaderNodeVolumeScatter")
-        vol.inputs["Density"].default_value = .016; vol.inputs["Anisotropy"].default_value = .45
+        vol.inputs["Density"].default_value = .005; vol.inputs["Anisotropy"].default_value = .45
         t.links.new(vol.outputs[0], t.nodes.new("ShaderNodeOutputMaterial").inputs["Volume"])
         bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 4))
         box = bpy.context.object; box.scale = (30, 24, 11); box.data.materials.append(m)
         for x in (-6.5, 6.5):
-            lamp = bpy.data.lights.new("flood", "SPOT"); lamp.energy = 2600; lamp.color = (1, .82, .55)
+            lamp = bpy.data.lights.new("flood", "SPOT"); lamp.energy = 4200; lamp.color = (1, .82, .55)
             lamp.spot_size = math.radians(24); lamp.spot_blend = .4; lamp.shadow_soft_size = .15
             o = bpy.data.objects.new("flood", lamp); self.scene.collection.objects.link(o)
             o.location = (x, -2.5, -.3)
@@ -529,11 +534,11 @@ class Rocket:
             labels = [("SOLID FUEL", (-.76, -.3, 2.6), (220, 1420)), ("LIQUID FUEL", (0, -.4, 1.4), (760, 1560)),
                       ("SUPER-COLD FUEL", (0, -.4, 6.4), (800, 560))]
         elif shot == 2:  # lift-off on the two boosters
-            self.environment("#e79a63", .7, 2.6, "#ffb36b", 1.0, "#7f9cff")
+            self.environment("#e79a63", .6, 1.7, "#ff9a4d", .6, "#6f86ff")
             bg = self.scene.world.node_tree.nodes["Background"]
             if self.sky:
                 self.scene.world.node_tree.links.new(self.sky, bg.inputs["Color"])
-                bg.inputs["Strength"].default_value = .9
+                bg.inputs["Strength"].default_value = .38
             self.show(self.sets["pad"], True); self.show(self.smoke, True); self.show(self.fog, True)
             fire = smooth((f - .12) / .08)
             up = max(0, f - .3) ** 2 * 11
@@ -708,7 +713,7 @@ class Rocket:
         a.data.dof.use_dof = close
         if close:  # the subject stays sharp, what is behind goes soft
             a.data.dof.focus_distance = d.length - .4
-            a.data.dof.aperture_fstop = .55
+            a.data.dof.aperture_fstop = 1.7
         bpy.context.view_layer.update()
         from bpy_extras.object_utils import world_to_camera_view
         marks = []
