@@ -501,7 +501,9 @@ class Rocket:
             if f < when:
                 labels = [("AIR · ALMOST GONE", (1.4, -.5, 8.2), (780, 520))]
             elif f > when + .12:
-                labels = [("PAYLOAD FAIRING", (self.fairing[0]["root"].location.x - .3, -.2, 8.1), (270, 1500)),
+                h = self.fairing[0]["root"]  # follow the half as it swings
+                    on_half = h.location + h.rotation_euler.to_matrix() @ V((-.42, -.25, .75))
+                    labels = [("PAYLOAD FAIRING", on_half, (270, 1500)),
                           ("SATELLITE", (0, -.25, 7.6), (800, 1420))]
         elif shot == 6:  # the core stage leaves
             space()
@@ -519,7 +521,7 @@ class Rocket:
             eye, look, lens = mix((-6, -14, 5.6), (-2.6, -13, 4.6), s), mix((0, 0, 4.9), (0, 0, 4.3), s), 48
             hud = (f"T+{int(302 + (f - when) * 8)} s", f"ALTITUDE {int(262 + (f - when) * 8)} km")
             if f > when + .1:
-                labels = [("CORE STAGE", (core["root"].location.x, -.4, 2.6 + core["root"].location.z), (260, 1500))]
+                labels = [("CORE STAGE", (core["root"].location.x, -.4, 3.5 + core["root"].location.z), (250, 1400))]
         else:
             for part in boost + [core]:
                 gone(part)
@@ -532,7 +534,7 @@ class Rocket:
                 lit = {"c25": 1}
                 eye, look, lens = mix((-2.6, -9.2, 6.6), (1.6, -7.6, 6.0), s), (0, 0, 5.9), 50
                 hud = ("T+304 s", "ALTITUDE 265 km")
-                labels = [("LIQUID HYDROGEN · −253°C", (0, -.4, 6.5), (700, 520)), ("LIQUID OXYGEN", (0, -.4, 5.2), (270, 1450))]
+                labels = [("LIQUID HYDROGEN\\N−253°C", (0, -.4, 6.5), (860, 760)), ("LIQUID OXYGEN", (0, -.4, 5.2), (270, 1450))]
                 if f > .5:
                     labels.append(("CE-20 ENGINE", (0, -.2, 4.3), (780, 1620)))
             elif shot == 8:  # turning level and racing over the Earth
