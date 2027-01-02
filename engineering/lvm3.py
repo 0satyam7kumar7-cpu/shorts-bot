@@ -13,12 +13,10 @@ ROOT = HERE.parent
 sys.path[:0] = [str(ROOT / "series"), str(ROOT)]
 OUT = Path("out"); OUT.mkdir(exist_ok=True)
 FPS = 24
-MUSIC = ROOT / "series" / "music"
 VOICE = {"narrator": ("Charon", "Standard, formal Hindi science documentary narrator: clear, confident, engaging, measured pace; "
                                 "say the English technical words naturally")}
 SAY = [line.split(" | ")[2] for line in (HERE / "01-lvm3.md").read_text().splitlines()
        if line.startswith("| ") and len(line.split(" | ")) == 4 and line.split(" | ")[0][2:].isdigit()]
-MOODS = ["tense", "mystery", "action", "action", "suspense", "suspense", "action", "mystery", "suspense", "happy"]
 HEADS = [("640 TONNES", "WHERE DOES IT GO?"), ("86%", "IS FUEL"), ("LIFT-OFF", "BOOSTERS ONLY"), ("CORE", "IGNITION"),
          ("EMPTY?", "DROP IT"), ("SHIELD", "OFF"), ("CORE STAGE", "GOODBYE"), ("CRYOGENIC", "STAGE"),
          ("~27,000", "km/h"), ("IN ORBIT", "UNDER 16 MINUTES")]
@@ -729,31 +727,24 @@ def assemble():
         raise SystemExit(f"only {have} of {round(total * FPS)} frames were drawn")
     (OUT / "labels.ass").write_text(overlays(timeline))
     sounds(timeline, total, OUT / "sfx.wav")
-    inputs, chains, mixed = [], [], []
-
-    def sound(source, chain):
-        n = len(inputs)
-        inputs.append(["-i", str(source)])
-        chains.append(f"[{n + 1}:a]{chain},aformat=sample_rates=48000:channel_layouts=stereo[a{n}]")
-        mixed.append(f"[a{n}]")
-
-    for i, e in enumerate(timeline):
-        sound(OUT / "voice" / f"{i}.wav", f"loudnorm=I=-15:TP=-1.5,adelay={int((e['start'] + e['lead']) * 1000)}:all=1")
-    spans = []
-    for mood, e in zip(MOODS, timeline):
-        if spans and spans[-1][0] == mood:
-            spans[-1][2] += e["frames"] / FPS
-        else:
-            spans.append([mood, e["start"], e["frames"] / FPS])
-    for mood, start, secs in spans:
-        sound(MUSIC / f"{mood}.mp3", f"atrim=0:{secs:.2f},loudnorm=I=-29:TP=-3,afade=t=in:d=0.25,"
-              f"afade=t=out:st={max(secs - .35, 0):.2f}:d=0.35,adelay={int(start * 1000)}:all=1")
-    sound(OUT / "sfx.wav", "volume=0.75")
-    graph = ";".join(chains) + f";{''.join(mixed)}amix=inputs={len(mixed)}:normalize=0,alimiter=limit=0.95,atrim=0:{total:.3f}[a];" \
-        f"[0:v]ass={OUT / 'labels.ass'},format=yuv420p[v]"
+    # the same music and effects as the daily Shorts (media.soundtrack); the series tracks are not used here
+    import media
+    lengths = [e["frames"] / FPS for e in timeline]
+    parts = []
+    for i, (e, secs) in enumerate(zip(timeline, lengths)):
+        part = OUT / f"p{i}.wav"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(OUT / "voice" / f"{i}.wav"), "-af",
+                        f"loudnorm=I=-15:TP=-1.5,aresample=24000,adelay={int(e['lead'] * 1000)}:all=1,apad,atrim=0:{secs:.4f}",
+                        "-ac", "1", str(part)], check=True)
+        parts += ["-i", str(part)]
+    subprocess.run(["ffmpeg", "-y", "-v", "error", *parts, "-filter_complex", f"concat=n={len(lengths)}:v=0:a=1",
+                    str(OUT / "voice.wav")], check=True)
+    media.soundtrack(OUT / "voice.wav", lengths, OUT / "mix.wav", [{"env": "none"} for _ in lengths], "story")
+    graph = ("[1:a]aresample=48000[m];[2:a]aresample=48000,volume=0.75[x];"
+             f"[m][x]amix=inputs=2:normalize=0,alimiter=limit=0.95,atrim=0:{total:.3f},aformat=channel_layouts=stereo[a];"
+             f"[0:v]ass={OUT / 'labels.ass'},format=yuv420p[v]")
     cmd = ["ffmpeg", "-y", "-v", "error", "-framerate", str(FPS), "-i", str(OUT / "frames" / "%05d.jpg")]
-    for x in inputs:
-        cmd += x
+    cmd += ["-i", str(OUT / "mix.wav"), "-i", str(OUT / "sfx.wav")]
     subprocess.run(cmd + ["-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-crf", "17",
                           "-preset", "slow", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", f"{total:.3f}",
                           str(OUT / "lvm3.mp4")], check=True)
@@ -764,11 +755,9 @@ def publish():
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
     from googleapiclient.http import MediaFileUpload
-    credits = dict(line.split(": ", 1) for line in (MUSIC / "CREDITS.txt").read_text().splitlines() if ": " in line)
     text = ("640 टन के Rocket में से अंत में केवल Satellite क्यों बचता है? ISRO के LVM3 की Stage Separation, चरण दर चरण।\n"
             "Figures: ISRO LVM3-M6 flight brochure. 3D animation made with code; AI voice. Illustration, not to exact scale.\n\n"
-            "Music:\n" + "\n".join(credits[f"{m}.mp3"] for m in dict.fromkeys(MOODS))
-            + "\n\n#Shorts #ISRO #LVM3 #rocket #science")
+            "#Shorts #ISRO #LVM3 #rocket #science")
     body = {"snippet": {"title": "ISRO का Rocket अपने हिस्से क्यों गिराता है? 🚀 LVM3 #Shorts", "description": text,
                         "categoryId": "28", "tags": ["ISRO", "LVM3", "rocket", "stage separation", "how it works", "hindi"],
                         "defaultLanguage": "hi", "defaultAudioLanguage": "hi"},
