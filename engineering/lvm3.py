@@ -48,6 +48,8 @@ class Rocket:
         s.cycles.max_bounces = 5
         s.render.resolution_x, s.render.resolution_y = size
         self.sun = [o for o in s.collection.objects if o.type == "LIGHT"]
+        self.fire_noise = []
+        s.cycles.transparent_max_bounces = 24
         random.seed(4)
         self.boosters = [self.booster(-1), self.booster(1)]
         self.core = self.core_stage()
@@ -193,9 +195,43 @@ class Rocket:
         g = c.empty(p)
         x, y, z = p
         outer, mid, core = (("#3e7bff", "#8fd0ff", "#eefaff") if blue else ("#ff6a13", "#ffb423", "#fff3c4"))
-        for radius, ln, color, glow in ((r, length, outer, 3.5), (r * .68, length * .72, mid, 6), (r * .38, length * .45, core, 12)):
-            c.cone((x, y, z), (x, y, z - ln), radius, .015, c.mat(color, .5, glow=glow), g)
+        for radius, ln, color, glow, solid in ((r * 1.25, length * 1.12, outer, 2.2, .55), (r, length, outer, 4, .9),
+                                               (r * .66, length * .72, mid, 7, .95), (r * .36, length * .46, core, 13, 1)):
+            c.cone((x, y, z), (x, y, z - ln), radius, radius * .18, self.fire(color, glow, solid), g)
         return g
+
+    def fire(self, color, strength, solid):
+        """Glowing gas: thins out towards the tip and flickers unevenly, with no hard outline."""
+        m = self.bpy.data.materials.new("fire"); m.use_nodes = True
+        t = m.node_tree; t.nodes.clear()
+        new, link = t.nodes.new, t.links.new
+
+        def math_node(op, a, b=None):
+            n = new("ShaderNodeMath"); n.operation = op; n.use_clamp = True
+            for i, v in enumerate((a, b)):
+                if isinstance(v, (int, float)):
+                    n.inputs[i].default_value = v
+                elif v is not None:
+                    link(v, n.inputs[i])
+            return n.outputs[0]
+
+        coord = new("ShaderNodeTexCoord"); split = new("ShaderNodeSeparateXYZ")
+        link(coord.outputs["Generated"], split.inputs[0])
+        noise = new("ShaderNodeTexNoise"); noise.noise_dimensions = "4D"
+        noise.inputs["Scale"].default_value = 7
+        link(coord.outputs["Object"], noise.inputs["Vector"])
+        self.fire_noise.append(noise)
+        tail = math_node("POWER", math_node("SUBTRACT", 1.0, split.outputs["Z"]), 1.25)
+        edge = new("ShaderNodeLayerWeight"); edge.inputs["Blend"].default_value = .35
+        body = math_node("POWER", math_node("SUBTRACT", 1.0, edge.outputs["Facing"]), .8)
+        uneven = math_node("ADD", math_node("MULTIPLY", noise.outputs["Fac"], 1.1), .4)
+        alpha = math_node("MULTIPLY", math_node("MULTIPLY", math_node("MULTIPLY", tail, body), uneven), solid)
+        glow = new("ShaderNodeEmission"); glow.inputs["Color"].default_value = (*self.c.lin(color), 1)
+        glow.inputs["Strength"].default_value = strength
+        clear = new("ShaderNodeBsdfTransparent"); blend = new("ShaderNodeMixShader")
+        link(alpha, blend.inputs[0]); link(clear.outputs[0], blend.inputs[1]); link(glow.outputs[0], blend.inputs[2])
+        link(blend.outputs[0], new("ShaderNodeOutputMaterial").inputs["Surface"])
+        return m
 
     def make_studio(self):
         c = self.c
@@ -285,9 +321,10 @@ class Rocket:
     def make_smoke(self):
         c = self.c
         m = c.mat("#ded8cf", .95, glow=.06)
-        first = c.ball((0, 0, 0), .45, m)
+        first = c.blob([("b", (0, 0, 0), .3)] + [("b", (random.uniform(-.24, .24), random.uniform(-.24, .24), random.uniform(-.2, .24)),
+                                                  random.uniform(.12, .2)) for _ in range(11)], m, voxel=.035, smooth=1)
         self.puffs = [first]
-        for _ in range(89):
+        for _ in range(259):
             o = first.copy(); self.scene.collection.objects.link(o); self.puffs.append(o)
         self.puff_seed = [(random.uniform(0, 2 * math.pi), random.random(), random.uniform(.6, 1.35)) for _ in self.puffs]
 
@@ -356,7 +393,7 @@ class Rocket:
         def split(age):  # the two halves of the shield swinging open
             for h in self.fairing:
                 if age > 0:
-                    h["root"].location = (h["side"] * (age * .3 + age * age * .2), 0, 7.2 - age * age * .22)
+                    h["root"].location = (h["side"] * (age * .22 + age * age * .09), 0, 7.2 - age * age * .2)
                     h["root"].rotation_euler = (0, h["side"] * min(age * .55, 1.6), 0)
 
         def space(stars_only=False):
@@ -370,8 +407,8 @@ class Rocket:
         if shot == 0:  # everything leaves, the satellite stays
             space()
             age = max(0, secs - .25)
-            drop(boost[0], age * 1.5, 1.2); drop(boost[1], age * 1.5, 1.2)
-            split(max(0, secs - .9) * 1.4)
+            drop(boost[0], age * 1.2, .5); drop(boost[1], age * 1.2, .5)
+            split(max(0, secs - .9))
             a = max(0, secs - 1.5)
             core["root"].location.z = -a * a * .9; core["root"].rotation_euler.y = a * .09
             a = max(0, secs - 2.3)
@@ -381,9 +418,9 @@ class Rocket:
                 hinge.scale.x = .04 + .96 * u; self.show(hinge.children_recursive, u > 0)
             if secs < .25:
                 lit = {"b0": 1, "b1": 1, "core": 1}
-            k = smooth(secs / 4.2)
-            eye, look, lens = mix((1.5, -19, 4.2), (.9, -6.8, 8.1), k), mix((0, 0, 4.4), (0, 0, 7.6), k), 46
-            if secs > 3.6:
+            k = smooth((secs - 2.6) / 2.6)
+            eye, look, lens = mix((1.5, -21, 4.2), (.9, -7.4, 8.1), k), mix((0, 0, 4.2), (0, 0, 7.6), k), 46
+            if secs > 4.4:
                 labels = [("SATELLITE", (0, -.25, 7.9), (190, 1330))]
         elif shot == 1:  # cut open and filled
             self.environment("#0b1730", .9, 3.0, "#ffffff", 1.6, "#7fb8ff")
@@ -391,7 +428,7 @@ class Rocket:
             level = smooth((f - .08) / .6)
             for part in boost + [core, upper]:
                 self.stage_state(part, True, level)
-            eye, look, lens = mix((-5.5, -19.5, 5.6), (3.2, -18.5, 4.8), s), (0, 0, 4.25), 50
+            eye, look, lens = mix((-5, -18, 5.6), (3, -17, 4.8), s), (0, 0, 4.25), 50
             labels = [("SOLID FUEL", (-.76, -.3, 2.6), (220, 1420)), ("LIQUID FUEL", (0, -.4, 1.4), (760, 1560)),
                       ("SUPER-COLD FUEL", (0, -.4, 6.4), (800, 560))]
         elif shot == 2:  # lift-off on the two boosters
@@ -409,9 +446,10 @@ class Rocket:
                 lit = {"b0": fire, "b1": fire}
             for o, (a, r, size) in zip(self.puffs, self.puff_seed):
                 age = (secs * .55 + r) % 1
-                far = .3 + age * 5.5 * fire
-                o.location = (math.cos(a) * far, math.sin(a) * far * .6, -.2 + age * age * 1.2)
-                o.scale = (size * (.25 + age * 1.5) * fire,) * 3
+                far = .2 + age ** .7 * 5.2 * fire * (.35 + .65 * ((r * 7.3) % 1))
+                o.location = (math.cos(a) * far, math.sin(a) * far * .55, -.35 + age * age * 1.5 * ((r * 3.1) % 1))
+                o.scale = (size * (.35 + age * 1.25) * fire,) * 3
+                o.rotation_euler = (a * 3, r * 9 + age, a)
             if not fire:
                 self.show(self.smoke, False)
             eye = (4.5 - s * 1.5, -21, 1.6 + up * .35); look = (0, 0, 4.2 + up * .75); lens = 48
@@ -427,7 +465,7 @@ class Rocket:
             lit = {"b0": 1, "b1": 1}
             if f > when:
                 lit["core"] = smooth((f - when) / .07)
-            eye, look, lens = mix((-6, -13, -.5), (-3.2, -10, .4), s), (0, 0, 2.1), 42
+            eye, look, lens = mix((-7, -16.5, -.5), (-4, -13.5, .4), s), (0, 0, 2.7), 42
             hud = (f"T+{int(106 + (f - when) * 12)} s", f"ALTITUDE {int(45 + (f - when) * 12)} km")
             if f > when:
                 labels = [("CORE ENGINE · ON", (0, -.3, -.4), (760, 1600))]
@@ -442,7 +480,7 @@ class Rocket:
             lit = {"core": 1}
             if f < .36:
                 lit.update({"b0": 1 - f / .36, "b1": 1 - f / .36})
-            eye, look, lens = mix((0, -15.5, 3.2), (2.8, -17, 2.4), s), mix((0, 0, 3.0), (0, 0, 2.6), s), 50
+            eye, look, lens = mix((0, -18.5, 3.2), (2.8, -19, 2.4), s), mix((0, 0, 3.4), (0, 0, 2.6), s), 50
             hud = (f"T+{int(132 + (f - when) * 10)} s", f"ALTITUDE {int(73 + (f - when) * 14)} km")
             if f < when:
                 labels = [("EMPTY CASING", (-.76, -.3, 3.4), (260, 520))] if f > .3 else []
@@ -508,7 +546,7 @@ class Rocket:
                 nozzle.location = centre + V((math.sin(turn), 0, math.cos(turn))) * -1.68
                 lit = {"c25": 1}
                 self.earth.rotation_euler = (0, -f * .5, 0)
-                eye, look, lens = mix((-1.5, -13, 7.2), (1.2, -11.5, 6.6), s), (.2, 0, 5.4), 46
+                eye, look, lens = mix((-1.5, -17, 7.4), (1.2, -15.5, 6.8), s), (0, 0, 5.4), 46
                 speed = int(round(27000 * smooth((f - .05) / .6), -2))
                 hud = (f"{speed:,} km/h", "ORBITAL SPEED")
             else:  # the satellite is set free
@@ -524,7 +562,7 @@ class Rocket:
                     u = smooth((f - .4) / .35)
                     hinge.scale.x = .04 + .96 * u; self.show(hinge.children_recursive, u > 0)
                 at = self.sat.location
-                eye = mix((1.0, -11, 7.0), (at.x - .6, -5.6, at.z + .5), s)
+                eye = mix((1.0, -11, 7.0), (at.x - .6, -7.6, at.z + .5), s)
                 look = mix((1.2, 0, 6.0), (at.x, 0, at.z), s); lens = 48
                 hud = ("T+943 s", "ALTITUDE 521 km")
                 if f > .55:
@@ -532,6 +570,8 @@ class Rocket:
         if "c25" not in lit or shot != 8:
             self.flames["c25"].rotation_euler = (0, 0, 0)
             self.flames["c25"].location = (0, 0, 4.12)
+        for n in self.fire_noise:
+            n.inputs["W"].default_value = t * 9
         for key, power in lit.items():
             g = self.flames[key]
             self.show(self.whole_tree(g), True)
@@ -628,7 +668,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for (top, bottom), e in zip(HEADS, timeline):
         a, b = e["start"], e["start"] + e["frames"] / FPS
         add(a, min(a + 2.6, b), 2, "Head", rf"{{\pos(540,215)\fad(80,150)\t(0,180,\fscx108\fscy108)}}{top}\N"
-                                           rf"{{\1c&H00FFE14F&\fs104}}{bottom}")
+                                           rf"{{\1c&H00FFE14F&\fs{min(104, 1500 // len(bottom))}}}{bottom}")
     files = sorted((OUT / "frames").glob("*.json"))
     for n, path in enumerate(files):
         info = json.loads(path.read_text())

@@ -25,9 +25,9 @@ jobs:
       - name: Publish the pictures for review
         run: |
           git config user.name bot && git config user.email bot@users.noreply.github.com
-          mkdir /tmp/s && cp out/*.jpg /tmp/s/
-          git checkout -q --orphan stills && git rm -rfq . && cp /tmp/s/*.jpg .
-          git add -f *.jpg && git commit -qm "Engineering stills" && git push -qf origin stills
+          mkdir /tmp/s && cp out/still_* /tmp/s/
+          git checkout -q --orphan stills && git rm -rfq . && cp /tmp/s/* .
+          git add -f still_* && git commit -qm "Engineering stills" && git push -qf origin stills
   voice:
     if: inputs.mode == 'video' && inputs.frames_run == '' && inputs.publish_run == ''
     runs-on: ubuntu-latest
