@@ -4,6 +4,8 @@ on:
     inputs:
       mode: {description: "stills = test pictures, video = full build without upload", default: "stills"}
       frames_run: {description: "Join the video from frames drawn by this earlier run", default: ""}
+      voice_run: {description: "Reuse the narration recorded by this earlier run", default: ""}
+      upload: {description: "yes = upload the built video as private", default: ""}
       publish_run: {description: "Upload (private) the video built by this earlier run", default: ""}
 concurrency:
   group: engineering
@@ -42,7 +44,11 @@ jobs:
         with: {python-version: "3.12"}
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
       - run: pip install -q requests numpy
-      - run: python engineering/lvm3.py voice
+      - if: inputs.voice_run != ''
+        uses: actions/download-artifact@v4
+        with: {name: eng-voice, path: out/voice, run-id: "${{ inputs.voice_run }}", github-token: "${{ github.token }}"}
+      - if: inputs.voice_run == ''
+        run: python engineering/lvm3.py voice
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - uses: actions/upload-artifact@v4
@@ -98,6 +104,15 @@ jobs:
           git config user.name bot && git config user.email bot@users.noreply.github.com
           git checkout -q --orphan eng-preview && git rm -rqf --cached . && git add -f sheets && git commit -qm "engineering preview"
           git push -qf origin eng-preview
+      - name: Upload as private
+        if: inputs.upload == 'yes'
+        run: |
+          pip install -q google-api-python-client google-auth
+          python engineering/lvm3.py publish
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
   publish:
     if: inputs.publish_run != ''
     runs-on: ubuntu-latest

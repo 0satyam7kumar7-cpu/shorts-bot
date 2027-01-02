@@ -538,7 +538,7 @@ class Rocket:
             bg = self.scene.world.node_tree.nodes["Background"]
             if self.sky:
                 self.scene.world.node_tree.links.new(self.sky, bg.inputs["Color"])
-                bg.inputs["Strength"].default_value = .38
+                bg.inputs["Strength"].default_value = .28
             self.show(self.sets["pad"], True); self.show(self.smoke, True); self.show(self.fog, True)
             fire = smooth((f - .12) / .08)
             up = max(0, f - .3) ** 2 * 11
